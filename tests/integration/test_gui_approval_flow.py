@@ -80,7 +80,7 @@ def test_gui_approval_bridge_allows_and_denies_safe_tool(
 
         def automated_dialog(dialog):
             assert dialog.windowTitle() == "تأیید عملیات"
-            assert "safe_approval_probe" in dialog.text()
+            assert "safe_approval_probe" in dialog.informativeText()
             assert "This operation changes nothing." in dialog.detailedText()
 
             def choose_button():
