@@ -1,9 +1,9 @@
-import time
+"""PyAgent command-line entry point."""
 
-from google import genai
-from google.genai import types
-
-from config import GEMINI_API_KEY, MODEL_NAME
+from ai_agent.cli.app import run_cli
+from ai_agent.core.conversation import ConversationService
+from ai_agent.providers.factory import create_gemini_provider
+from config import get_settings
 
 SYSTEM_PROMPT = """
 تو PyAgent هستی؛ یک دستیار هوشمند متخصص برنامه‌نویسی پایتون.
@@ -23,83 +23,21 @@ SYSTEM_PROMPT = """
 - اگر کدی را اجرا یا تست نکرده‌ای، اعلام کن.
 - بدون تأیید کاربر هیچ فایلی را تغییر نده.
 - پیام‌های قبلی مکالمه را در پاسخ‌های بعدی در نظر بگیر.
-"""
+""".strip()
 
 
-def ask_agent(chat, question, max_retries=3):
-
-    for attempt in range(max_retries):
-        try:
-            response = chat.send_message(question)
-
-            return response.text or "پاسخی از مدل دریافت نشد."
-
-        except Exception as error:
-
-            error_message = str(error).lower()
-
-            temporary_error = (
-                "503" in error_message
-                or "unavailable" in error_message
-                or "disconnected" in error_message
-                or "timeout" in error_message
-            )
-
-            if temporary_error and attempt < max_retries - 1:
-                wait_time = 2 ** (attempt + 1)
-
-                print(
-                    f"\nارتباط با Gemini موقتاً برقرار نشد. "
-                    f"تلاش مجدد در {wait_time} ثانیه..."
-                )
-
-                time.sleep(wait_time)
-
-            else:
-                return f"خطا در ارتباط با Gemini: {error}"
-
-
-def main():
-
-    client = genai.Client(
-        api_key=GEMINI_API_KEY
+def main() -> None:
+    settings = get_settings()
+    provider = create_gemini_provider(
+        api_key=settings.gemini_api_key,
+        model=settings.model_name,
     )
-
-    # ایجاد یک نشست مکالمه با حافظه
-    chat = client.chats.create(
-        model=MODEL_NAME,
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            temperature=0.2,
-        ),
+    service = ConversationService(
+        provider,
+        system_instruction=SYSTEM_PROMPT,
+        temperature=0.2,
     )
-
-    print("=" * 55)
-    print("PyAgent - Python Programming Assistant")
-    print("=" * 55)
-    print("دستیار برنامه‌نویسی پایتون آماده است.")
-    print("برای خروج، عبارت exit یا خروج را وارد کنید.")
-
-    while True:
-
-        try:
-            question = input("\nYou: ").strip()
-
-            if not question:
-                continue
-
-            if question.lower() in ["exit", "quit", "خروج"]:
-                print("\nPyAgent: Goodbye!")
-                break
-
-            answer = ask_agent(chat, question)
-
-            print("\nPyAgent:")
-            print(answer)
-
-        except KeyboardInterrupt:
-            print("\n\nبرنامه متوقف شد.")
-            break
+    run_cli(service)
 
 
 if __name__ == "__main__":
