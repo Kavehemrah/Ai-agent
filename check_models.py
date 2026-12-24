@@ -1,4 +1,4 @@
-"""Check available Gemini models and verify a real generation request."""
+"""Check available Gemini models and probe candidate models with real requests."""
 
 from google import genai
 from google.genai import types
@@ -10,34 +10,44 @@ def main() -> None:
     settings = get_settings()
     client = genai.Client(
         api_key=settings.gemini_api_key,
-        http_options=types.HttpOptions(timeout=120_000),
+        http_options=types.HttpOptions(timeout=45_000),
     )
 
-    print("\nAvailable Gemini models supporting generateContent:\n")
-    available_models: list[str] = []
-    for model in client.models.list():
-        actions = getattr(model, "supported_actions", []) or []
-        if "generateContent" in actions:
-            name = model.name or ""
-            available_models.append(name)
-            print(name)
-
-    configured_model = settings.model_name
-    print(f"\nConfigured model: {configured_model}")
-    if not any(name.removeprefix("models/") == configured_model for name in available_models):
-        print("WARNING: configured model was not found in the available model list.")
-
-    print("\nTesting an actual generateContent request...")
-    try:
-        response = client.models.generate_content(
-            model=configured_model,
-            contents="Reply with exactly: OK",
-            config=types.GenerateContentConfig(max_output_tokens=16),
+    print("\nConfigured model:", settings.model_name)
+    candidates = list(
+        dict.fromkeys(
+            [
+                settings.model_name,
+                "gemini-3.6-flash",
+                "gemini-3.5-flash",
+                "gemini-2.5-flash",
+            ]
         )
-        print(f"Generation succeeded: {response.text!r}")
-    except Exception as error:
-        print(f"Generation failed: {type(error).__module__}.{type(error).__name__}: {error!r}")
-        raise
+    )
+
+    print("\nProbing models with a real generateContent request:")
+    for model_name in candidates:
+        print(f"\n[{model_name}] testing...", flush=True)
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents="Reply with exactly: OK",
+                config=types.GenerateContentConfig(max_output_tokens=16),
+            )
+        except Exception as error:
+            status = getattr(error, "code", None) or getattr(error, "status_code", None)
+            print(
+                f"FAILED | type={type(error).__name__} | status={status} | {error}",
+                flush=True,
+            )
+            continue
+
+        print(f"SUCCESS | response={response.text!r}", flush=True)
+        print(f"\nWORKING_MODEL={model_name}")
+        return
+
+    print("\nNo candidate model completed a generation request.")
+    raise SystemExit(1)
 
 
 if __name__ == "__main__":
