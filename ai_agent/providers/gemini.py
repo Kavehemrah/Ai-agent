@@ -1,12 +1,14 @@
 """Google Gemini adapter. SDK-specific types stay inside this module."""
 
 from collections.abc import Sequence
+from typing import Any
 
 from google import genai
 from google.genai import types
 
 from ai_agent.core.errors import ProviderError
 from ai_agent.core.models import Message
+from ai_agent.core.tool_models import ModelTurn, ToolCall, ToolTrace
 
 
 class GeminiProvider:
@@ -61,13 +63,16 @@ class GeminiProvider:
             for marker in ("timeout", "connection", "network")
         )
 
-    def generate(
-        self,
-        messages: Sequence[Message],
-        *,
-        system_instruction: str,
-        temperature: float,
-    ) -> str:
+    @staticmethod
+    def _field(value: Any, name: str, default: Any = None) -> Any:
+        if isinstance(value, dict):
+            return value.get(name, default)
+        return getattr(value, name, default)
+
+    @staticmethod
+    def _contents(
+        messages: Sequence[Message], tool_trace: Sequence[ToolTrace]
+    ) -> list[dict[str, Any]]:
         contents = [
             {
                 "role": "model" if message.role == "assistant" else "user",
@@ -75,14 +80,63 @@ class GeminiProvider:
             }
             for message in messages
         ]
+        for trace in tool_trace:
+            contents.append({
+                "role": "model",
+                "parts": [{
+                    "function_call": {
+                        "id": trace.call.id,
+                        "name": trace.call.name,
+                        "args": trace.call.arguments,
+                    }
+                }],
+            })
+            contents.append({
+                "role": "user",
+                "parts": [{
+                    "function_response": {
+                        "id": trace.result.call_id,
+                        "name": trace.result.name,
+                        "response": {
+                            "content": trace.result.content,
+                            "is_error": trace.result.is_error,
+                        },
+                    }
+                }],
+            })
+        return contents
+
+    def generate_turn(
+        self,
+        messages: Sequence[Message],
+        *,
+        system_instruction: str,
+        temperature: float,
+        tool_declarations: Sequence[dict[str, Any]],
+        tool_trace: Sequence[ToolTrace],
+    ) -> ModelTurn:
+        declarations = [
+            {
+                "name": declaration["name"],
+                "description": declaration["description"],
+                "parameters": declaration["parameters"],
+            }
+            for declaration in tool_declarations
+        ]
+        config: dict[str, Any] = {
+            "system_instruction": system_instruction,
+            "temperature": temperature,
+        }
+        if declarations:
+            config["tools"] = [{"function_declarations": declarations}]
+            config["tool_config"] = {
+                "function_calling_config": {"mode": "AUTO"}
+            }
         try:
             response = self.client.models.generate_content(
                 model=self.model,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    temperature=temperature,
-                ),
+                contents=self._contents(messages, tool_trace),
+                config=config,
             )
         except Exception as error:
             status = getattr(error, "code", None) or getattr(error, "status_code", None)
@@ -92,7 +146,44 @@ class GeminiProvider:
                 retry_after=self._retry_after(error),
             ) from error
 
-        response_text = getattr(response, "text", None)
-        if not isinstance(response_text, str) or not response_text.strip():
+        calls: list[ToolCall] = []
+        text_parts: list[str] = []
+        candidates = self._field(response, "candidates", []) or []
+        for candidate in candidates:
+            content = self._field(candidate, "content")
+            for part in self._field(content, "parts", []) or []:
+                text_value = self._field(part, "text")
+                if isinstance(text_value, str) and text_value.strip():
+                    text_parts.append(text_value)
+                function_call = self._field(part, "function_call")
+                if function_call is not None:
+                    name = self._field(function_call, "name", "")
+                    arguments = self._field(function_call, "args", {}) or {}
+                    call_id = self._field(function_call, "id") or f"call-{len(calls) + 1}"
+                    if isinstance(name, str) and isinstance(arguments, dict):
+                        calls.append(ToolCall(str(call_id), name, arguments))
+
+        response_text = "\n".join(text_parts).strip()
+        if not response_text and not calls:
+            response_text = self._field(response, "text", "") or ""
+        if not response_text.strip() and not calls:
             raise ProviderError("Gemini returned an empty response.")
-        return response_text
+        return ModelTurn(text=response_text, tool_calls=tuple(calls))
+
+    def generate(
+        self,
+        messages: Sequence[Message],
+        *,
+        system_instruction: str,
+        temperature: float,
+    ) -> str:
+        turn = self.generate_turn(
+            messages,
+            system_instruction=system_instruction,
+            temperature=temperature,
+            tool_declarations=(),
+            tool_trace=(),
+        )
+        if turn.tool_calls or not turn.text.strip():
+            raise ProviderError("Gemini returned an unexpected tool-only response.")
+        return turn.text
