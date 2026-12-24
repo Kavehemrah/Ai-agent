@@ -56,7 +56,8 @@ def test_registry_enforces_argument_types_and_result_budget():
     ], max_result_chars=32)
 
     wrong_type = registry.execute(ToolCall("1", "echo", {"text": 42}))
-    truncated = registry.execute(ToolCall("2", "echo", {"text": "abcdefghijklmnopqrstuvwxyz0123456789"}))
+    long_text = "abcdefghijklmnopqrstuvwxyz0123456789"
+    truncated = registry.execute(ToolCall("2", "echo", {"text": long_text}))
 
     assert wrong_type.is_error is True
     assert truncated.content.endswith("[نتیجه کوتاه شد]")
