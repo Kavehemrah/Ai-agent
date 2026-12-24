@@ -10,6 +10,8 @@ Ai-agent is evolving from a conversational Python assistant into a project-aware
 
 The current branch introduces a provider-neutral conversation service, a Gemini adapter, bounded retries for transient provider failures, and a thin interactive CLI. Conversation history is currently held in memory and is lost when the process exits. Persistent sessions are planned for M2.
 
+The default model is `gemini-2.5-flash`. Override it locally with `GEMINI_MODEL` in `.env`. Gemini free-tier daily quota exhaustion is treated as a non-retryable error; temporary service, network, and rate-limit failures use bounded retries.
+
 No project-inspection tools, file-writing tools, shell execution, or autonomous tool calls are enabled.
 
 ## Core principles
@@ -41,7 +43,14 @@ ruff check .
 pytest
 ```
 
-Set `GEMINI_API_KEY` in a local `.env` file before launching the CLI:
+Set `GEMINI_API_KEY` in a local `.env` file before launching the CLI. The model setting is optional:
+
+```dotenv
+GEMINI_API_KEY=your-key
+GEMINI_MODEL=gemini-2.5-flash
+```
+
+Run the application:
 
 ```powershell
 python main.py
