@@ -228,7 +228,8 @@ def test_edit_file_applies_change_only_when_original_snapshot_matches(tmp_path):
     target.write_text(original, encoding="utf-8")
     workspace = ProjectWorkspace(tmp_path)
 
-    result = workspace.edit_file("app.py", original, "print('after')\n")
+    _, snapshot_id = workspace.read_snapshot("app.py")
+    result = workspace.edit_file("app.py", snapshot_id, "print('after')\n")
 
     assert "updated" in result
     assert target.read_text(encoding="utf-8") == "print('after')\n"
@@ -239,11 +240,80 @@ def test_edit_file_rejects_stale_snapshot_without_overwriting_user_change(tmp_pa
     target.write_text("print('user change')\n", encoding="utf-8")
     workspace = ProjectWorkspace(tmp_path)
 
+    _, snapshot_id = workspace.read_snapshot("app.py")
+    target.write_text("print('user change')\n", encoding="utf-8")
+
     with pytest.raises(ProjectWorkspaceError, match="changed since it was read"):
         workspace.edit_file(
             "app.py",
-            "print('old snapshot')\n",
+            snapshot_id,
             "print('agent proposal')\n",
         )
 
     assert target.read_text(encoding="utf-8") == "print('user change')\n"
+
+
+def test_read_snapshot_retains_content_and_binds_token_to_path(tmp_path):
+    (tmp_path / "one.py").write_text("print('one')", encoding="utf-8")
+    (tmp_path / "two.py").write_text("print('two')", encoding="utf-8")
+    workspace = ProjectWorkspace(tmp_path)
+
+    content, snapshot_id = workspace.read_snapshot("one.py")
+
+    assert content == "print('one')"
+    assert workspace.snapshot_content(snapshot_id, "one.py") == content
+    with pytest.raises(ProjectWorkspaceError, match="snapshot"):
+        workspace.snapshot_content(snapshot_id, "two.py")
+
+
+def test_existing_file_is_backed_up_before_replacement(tmp_path):
+    target = tmp_path / "src.py"
+    original = b"original\\r\\nbytes\\x00"
+    target.write_bytes(original)
+    workspace = ProjectWorkspace(tmp_path)
+
+    result = workspace.write_file("src.py", "replacement")
+
+    backups = list((tmp_path / ".pyagent-backups").glob("src.py.*.bak"))
+    assert len(backups) == 1
+    assert backups[0].read_bytes() == original
+    assert target.read_text(encoding="utf-8") == "replacement"
+    assert ".pyagent-backups/" in result
+    assert ".pyagent-backups" not in {entry.path for entry in workspace.tree()}
+    with pytest.raises(ProjectWorkspaceError):
+        workspace.read_file(".pyagent-backups/" + backups[0].name)
+
+
+def test_new_file_does_not_create_backup(tmp_path):
+    workspace = ProjectWorkspace(tmp_path)
+
+    result = workspace.write_file("new.py", "new content")
+
+    assert "Backup:" not in result
+    assert not (tmp_path / ".pyagent-backups").exists()
+
+
+def test_edit_file_uses_snapshot_and_creates_backup(tmp_path):
+    target = tmp_path / "app.py"
+    original = "print('before')\\n"
+    target.write_text(original, encoding="utf-8")
+    workspace = ProjectWorkspace(tmp_path)
+    _, snapshot_id = workspace.read_snapshot("app.py")
+
+    result = workspace.edit_file("app.py", snapshot_id, "print('after')\\n")
+
+    backups = list((tmp_path / ".pyagent-backups").glob("app.py.*.bak"))
+    assert len(backups) == 1
+    assert backups[0].read_text(encoding="utf-8") == original
+    assert "Backup:" in result
+
+
+def test_edit_file_rejects_reused_or_unknown_snapshot(tmp_path):
+    target = tmp_path / "app.py"
+    target.write_text("before", encoding="utf-8")
+    workspace = ProjectWorkspace(tmp_path)
+    _, snapshot_id = workspace.read_snapshot("app.py")
+    workspace.edit_file("app.py", snapshot_id, "after")
+
+    with pytest.raises(ProjectWorkspaceError, match="snapshot"):
+        workspace.edit_file("app.py", snapshot_id, "third")
