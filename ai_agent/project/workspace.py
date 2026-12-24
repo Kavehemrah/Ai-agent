@@ -67,6 +67,8 @@ class ProjectWorkspace:
         "node_modules", ".idea", ".vscode", ".mypy_cache", ".pytest_cache",
         ".ruff_cache", ".tox", "dist", "build", "site-packages",
         ".ssh", ".aws", ".azure", ".gnupg", ".secrets", "secrets",
+        ".cache", ".next", ".nuxt", ".turbo", ".parcel-cache", ".gradle",
+        "htmlcov", "coverage", "tmp", "temp",
     })
     SECRET_PATTERNS = (
         ".env", ".env.*", "*.pem", "*.key", "*.p8", "*.p12", "*.pfx",
@@ -107,7 +109,10 @@ class ProjectWorkspace:
 
     @classmethod
     def _is_excluded_dir(cls, name: str) -> bool:
-        return name.casefold() in cls.EXCLUDED_DIRS
+        lowered = name.casefold()
+        return lowered in cls.EXCLUDED_DIRS or fnmatch.fnmatchcase(
+            lowered, "*.egg-info"
+        )
 
     def _relative_path(self, raw_path: str | Path) -> Path:
         text = str(raw_path).strip()
@@ -122,8 +127,10 @@ class ProjectWorkspace:
             raise ProjectWorkspaceError("Path traversal is not allowed.")
         if any(part in (".",) for part in relative.parts):
             relative = Path(*(part for part in relative.parts if part != "."))
-        if any(self._is_secret_name(part) or part.casefold() in self.EXCLUDED_DIRS
-               for part in relative.parts[:-1]):
+        if any(
+            self._is_secret_name(part) or self._is_excluded_dir(part)
+            for part in relative.parts[:-1]
+        ):
             raise ProjectWorkspaceError("Access to excluded or sensitive paths is denied.")
         if not relative.parts:
             raise ProjectWorkspaceError("A file path is required.")
@@ -200,7 +207,7 @@ class ProjectWorkspace:
                 if (
                     child.is_symlink()
                     or self._is_secret_name(child.name)
-                    or child.name.casefold() in self.EXCLUDED_DIRS
+                    or self._is_excluded_dir(child.name)
                 ):
                     continue
                 child_path = Path(child.path)
