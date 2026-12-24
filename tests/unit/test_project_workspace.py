@@ -361,6 +361,7 @@ def test_metadata_detects_python_project_structure_without_reading_files(tmp_pat
 def test_metadata_reports_multiple_languages_and_bounded_scan(tmp_path):
     (tmp_path / "app.py").write_text("pass", encoding="utf-8")
     (tmp_path / "app.ts").write_text("export {}", encoding="utf-8")
+    (tmp_path / "extra.txt").write_text("more", encoding="utf-8")
     workspace = ProjectWorkspace(
         tmp_path,
         limits=WorkspaceLimits(max_files=2),
