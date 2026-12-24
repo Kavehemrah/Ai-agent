@@ -26,6 +26,7 @@ class ConversationService:
         tool_registry: ToolRegistry | None = None,
         max_tool_rounds: int = 5,
         max_tool_calls: int = 12,
+        tool_event_callback: Callable[[ToolTrace], None] | None = None,
     ) -> None:
         if max_history_messages < 2:
             raise ValueError("max_history_messages must be at least 2.")
@@ -41,6 +42,7 @@ class ConversationService:
         self.tool_registry = tool_registry
         self.max_tool_rounds = max_tool_rounds
         self.max_tool_calls = max_tool_calls
+        self.tool_event_callback = tool_event_callback
         self._history = list(initial_history)[-self.max_history_messages :]
         if len(self._history) % 2:
             raise ValueError("Initial history must contain complete user/assistant turns.")
@@ -52,6 +54,12 @@ class ConversationService:
     @property
     def history(self) -> tuple[Message, ...]:
         return tuple(self._history)
+
+    def set_tool_event_callback(
+        self, callback: Callable[[ToolTrace], None] | None
+    ) -> None:
+        """Set an observer for completed tool executions."""
+        self.tool_event_callback = callback
 
     def set_tool_registry(self, registry: ToolRegistry | None) -> None:
         """Set the tools available to the next request (for the selected project)."""
@@ -100,7 +108,10 @@ class ConversationService:
                 if total_calls > self.max_tool_calls:
                     raise AgentError("حداکثر تعداد فراخوانی ابزار در این پیام تمام شد.")
                 result = registry.execute(call)
-                trace.append(ToolTrace(call, result, turn.provider_state))
+                tool_trace = ToolTrace(call, result, turn.provider_state)
+                trace.append(tool_trace)
+                if self.tool_event_callback is not None:
+                    self.tool_event_callback(tool_trace)
 
         raise AgentError("حداکثر تعداد مراحل استفاده از ابزار تمام شد.")
 
