@@ -208,7 +208,8 @@ class ConversationService:
             )
         else:
             answer = self._ask_with_tools(
-                request_messages,\n                require_tool_call=_requires_tool_call(question),\n            )
+                request_messages,
+                require_tool_call=_requires_tool_call(question),\n            )
         if not answer or not answer.strip():
             raise ValueError("Provider returned an empty response.")
         assistant_message = Message(role="assistant", content=answer)
