@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import html
 import re
+from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QFont, QTextCursor
 from PySide6.QtWidgets import (
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -19,6 +21,8 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QTextBrowser,
     QTextEdit,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -26,6 +30,7 @@ from PySide6.QtWidgets import (
 from ai_agent.core.conversation import ConversationService
 from ai_agent.core.models import Message
 from ai_agent.gui.worker import ChatWorker
+from ai_agent.project import ProjectWorkspace, ProjectWorkspaceError
 from ai_agent.providers.base import ModelProvider
 from ai_agent.storage.sessions import SQLiteSessionRepository
 
@@ -48,6 +53,7 @@ class MainWindow(QMainWindow):
         self.service: ConversationService | None = None
         self.worker: ChatWorker | None = None
         self.pending_prompt = ""
+        self.workspace: ProjectWorkspace | None = None
 
         self.setWindowTitle("PyAgent")
         self.setMinimumSize(900, 620)
@@ -82,6 +88,24 @@ class MainWindow(QMainWindow):
         subtitle.setObjectName("muted")
         side_layout.addWidget(brand)
         side_layout.addWidget(subtitle)
+
+        self.project_button = QPushButton("انتخاب پوشه پروژه")
+        self.project_button.setObjectName("secondaryButton")
+        self.project_button.clicked.connect(self._choose_project)
+        side_layout.addWidget(self.project_button)
+
+        self.project_label = QLabel("پروژه‌ای انتخاب نشده")
+        self.project_label.setObjectName("muted")
+        self.project_label.setWordWrap(True)
+        side_layout.addWidget(self.project_label)
+
+        self.project_tree = QTreeWidget()
+        self.project_tree.setObjectName("projectTree")
+        self.project_tree.setHeaderHidden(True)
+        self.project_tree.setMinimumHeight(140)
+        self.project_tree.setMaximumHeight(220)
+        self.project_tree.itemDoubleClicked.connect(self._on_project_item_double_clicked)
+        side_layout.addWidget(self.project_tree)
 
         self.new_chat_button = QPushButton("＋  گفتگوی جدید")
         self.new_chat_button.setObjectName("primaryButton")
@@ -174,6 +198,12 @@ class MainWindow(QMainWindow):
         #chatTitle { font-size: 17px; font-weight: 600; }
         #muted { color: #91a2b2; font-size: 10px; }
         #sectionLabel { color: #b7c5d1; font-weight: 600; padding-top: 8px; }
+        #secondaryButton { background: #263d4c; color: #dce8ef; border: 1px solid #385263;
+                           border-radius: 8px; padding: 8px 10px; }
+        #secondaryButton:hover { background: #304b5c; }
+        #sessionList, #projectTree { background: transparent; border: 0; outline: 0; }
+        #projectTree::item { padding: 6px; border-radius: 6px; color: #c5d1dc; }
+        #projectTree::item:selected { background: #263d4c; color: white; }
         #primaryButton { background: #1d9b86; color: white; border: 0;
                          border-radius: 8px; padding: 10px 14px; font-weight: 600; }
         #primaryButton:hover { background: #24ad96; }
@@ -203,6 +233,73 @@ class MainWindow(QMainWindow):
                 self._send_message()
                 return True
         return super().eventFilter(watched, event)
+
+    def _choose_project(self) -> None:
+        if self.worker is not None and self.worker.isRunning():
+            return
+        selected = QFileDialog.getExistingDirectory(
+            self, "انتخاب پوشه پروژه", str(Path.home())
+        )
+        if not selected:
+            return
+        try:
+            workspace = ProjectWorkspace(selected)
+            entries = workspace.tree()
+        except (ProjectWorkspaceError, OSError) as error:
+            QMessageBox.warning(self, "خطا در انتخاب پروژه", str(error))
+            return
+
+        self.workspace = workspace
+        self.project_label.setText(str(workspace.root))
+        self.project_label.setToolTip(str(workspace.root))
+        self._populate_project_tree(entries)
+        file_count = sum(entry.kind == "file" for entry in entries)
+        self.status_label.setText(f"پروژه بارگذاری شد؛ {file_count} فایل")
+
+    def _populate_project_tree(self, entries) -> None:
+        self.project_tree.clear()
+        nodes: dict[str, QTreeWidgetItem] = {}
+        ordered = sorted(
+            entries,
+            key=lambda entry: (entry.path.count("/"), entry.path.casefold()),
+        )
+        for entry in ordered:
+            parts = entry.path.split("/")
+            parent = nodes.get("/".join(parts[:-1]))
+            item = QTreeWidgetItem([parts[-1]])
+            item.setData(0, Qt.ItemDataRole.UserRole, entry.path)
+            item.setData(0, Qt.ItemDataRole.UserRole + 1, entry.kind)
+            if entry.kind == "file":
+                item.setToolTip(0, f"{entry.path} — {entry.size_bytes} bytes")
+            if parent is None:
+                self.project_tree.addTopLevelItem(item)
+            else:
+                parent.addChild(item)
+            nodes[entry.path] = item
+        self.project_tree.expandToDepth(1)
+
+    def _on_project_item_double_clicked(
+        self, item: QTreeWidgetItem, column: int
+    ) -> None:
+        if self.workspace is None:
+            return
+        if item.data(0, Qt.ItemDataRole.UserRole + 1) != "file":
+            item.setExpanded(not item.isExpanded())
+            return
+        path = item.data(0, Qt.ItemDataRole.UserRole)
+        try:
+            content = self.workspace.read_file(path)
+        except ProjectWorkspaceError as error:
+            QMessageBox.warning(self, "امکان خواندن فایل نیست", str(error))
+            return
+        suffix = Path(path).suffix.lstrip(".") or "text"
+        context = (
+            f"\\n\\nلطفاً فایل زیر از پروژه را بررسی کن: {path}\\n"
+            f"```{suffix}\\n{content}\\n```\\n"
+        )
+        self.input.insertPlainText(context)
+        self.input.setFocus()
+        self.status_label.setText(f"محتوای {path} به پیام اضافه شد؛ برای ارسال تأیید کن")
 
     def _new_session(self) -> None:
         if self.worker is not None and self.worker.isRunning():
@@ -316,6 +413,8 @@ class MainWindow(QMainWindow):
         self.send_button.setEnabled(False)
         self.new_chat_button.setEnabled(False)
         self.session_list.setEnabled(False)
+        self.project_button.setEnabled(False)
+        self.project_tree.setEnabled(False)
         self.status_label.setText("در حال دریافت پاسخ...")
         self.worker = ChatWorker(self.service, prompt)
         self.worker.succeeded.connect(self._on_response)
@@ -342,6 +441,8 @@ class MainWindow(QMainWindow):
         self.send_button.setEnabled(True)
         self.new_chat_button.setEnabled(True)
         self.session_list.setEnabled(True)
+        self.project_button.setEnabled(True)
+        self.project_tree.setEnabled(True)
         self.input.setFocus()
         self._refresh_sessions(select_id=self.current_session_id)
 
