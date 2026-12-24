@@ -521,8 +521,16 @@ class MainWindow(QMainWindow):
 
         if request.tool_name == "edit_project_file":
             path = str(arguments.get("path", "نامشخص"))
-            original = str(arguments.get("original_content", ""))
+            snapshot_id = str(arguments.get("snapshot_id", ""))
             proposed = str(arguments.get("content", ""))
+            try:
+                if self.workspace is None:
+                    raise ProjectWorkspaceError("No project workspace is selected.")
+                original = self.workspace.snapshot_content(snapshot_id, path)
+                snapshot_error = ""
+            except ProjectWorkspaceError as error:
+                original = ""
+                snapshot_error = str(error)
             diff_lines = difflib.unified_diff(
                 original.splitlines(),
                 proposed.splitlines(),
@@ -533,6 +541,8 @@ class MainWindow(QMainWindow):
             diff_text = "\n".join(diff_lines) or "تغییری برای نمایش وجود ندارد."
             heading = QLabel("ایجنت پیشنهاد ویرایش فایل زیر را دارد؛ تغییرات را بررسی کن:")
             detail = f"مسیر فایل: {path}\n\nDiff پیشنهادی:\n{diff_text}"
+            if snapshot_error:
+                detail = f"خطا در بازیابی نسخه مبنا: {snapshot_error}\n\n{detail}"
         elif request.tool_name == "write_project_file":
             path = arguments.get("path", "نامشخص")
             heading = QLabel("ایجنت درخواست ایجاد یا جایگزینی فایل زیر را دارد:")
