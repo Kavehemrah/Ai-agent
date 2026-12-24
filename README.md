@@ -6,7 +6,7 @@ Ai-agent is evolving from a conversational Python assistant into a project-aware
 
 ## Current status
 
-**Milestone:** M3 — Read-only project workspace and tool-calling loop (implementation in progress).
+**Milestone:** M3 — Project workspace, approved file editing, and metadata inspection (implementation in progress).
 
 The completed M2 foundation provides a provider-neutral conversation service, a Gemini adapter, bounded retries for transient provider failures, SQLite-backed conversation history, a Persian right-to-left PySide6 desktop interface, and an optional CLI. Sessions and completed message pairs survive application restarts. Tool calls are also recorded per session in SQLite, including the tool name, bounded arguments and output, success/error state, execution duration, and timestamp. Tool activity is restored when an earlier conversation is reopened. The database schema is migrated from version 1 to version 2 without deleting existing conversations. Tool arguments and results are stored locally; each is capped at 4,000 characters and common credential values are redacted before persistence.
 
