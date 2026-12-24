@@ -5,8 +5,10 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import os
+import secrets
 import stat
 import tempfile
+from datetime import datetime, timezone
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
@@ -73,7 +75,7 @@ class ProjectWorkspace:
         ".ruff_cache", ".tox", "dist", "build", "site-packages",
         ".ssh", ".aws", ".azure", ".gnupg", ".secrets", "secrets",
         ".cache", ".next", ".nuxt", ".turbo", ".parcel-cache", ".gradle",
-        "htmlcov", "coverage", "tmp", "temp",
+        "htmlcov", "coverage", "tmp", "temp", ".pyagent-backups",
     })
     SECRET_PATTERNS = (
         ".env", ".env.*", "*.pem", "*.key", "*.p8", "*.p12", "*.pfx",
@@ -101,6 +103,7 @@ class ProjectWorkspace:
             raise ProjectWorkspaceError("Project root cannot be a symbolic link or junction.")
         self.root = candidate.resolve(strict=True)
         self.limits = limits or WorkspaceLimits()
+        self._snapshots: dict[str, tuple[str, str]] = {}
 
     @staticmethod
     def _is_junction(path: Path) -> bool:
@@ -249,6 +252,9 @@ class ProjectWorkspace:
 
     def read_file(self, path: str | Path) -> str:
         """Read one bounded UTF-8 text file inside the selected project."""
+        return self._read_file_content(path)
+
+    def _read_file_content(self, path: str | Path) -> str:
         resolved = self._resolve_file(path)
         size = resolved.stat().st_size
         if size > min(self.limits.max_file_bytes, self.limits.max_read_bytes):
@@ -260,15 +266,28 @@ class ProjectWorkspace:
             content = resolved.read_bytes()
         except OSError as error:
             raise ProjectWorkspaceError("Unable to read the requested file.") from error
-        if b"\x00" in content:
+        if b"\\x00" in content:
             raise ProjectWorkspaceError("Binary files cannot be read as text.")
         try:
             text = content.decode("utf-8-sig")
         except UnicodeDecodeError as error:
             raise ProjectWorkspaceError("File is not valid UTF-8 text.") from error
-        # Return consistent Unix newlines regardless of the host OS or file format.
-        return text.replace("\r\n", "\n").replace("\r", "\n")
+        return text.replace("\\r\\n", "\\n").replace("\\r", "\\n")
 
+    def read_snapshot(self, path: str | Path) -> tuple[str, str]:
+        """Retain a bounded file snapshot and return its opaque token."""
+        relative = self._relative_path(path).as_posix()
+        content = self._read_file_content(path)
+        snapshot_id = secrets.token_urlsafe(24)
+        self._snapshots[snapshot_id] = (relative, content)
+        return content, snapshot_id
+
+    def snapshot_content(self, snapshot_id: str, path: str) -> str:
+        """Return the retained original text for a GUI diff preview."""
+        snapshot = self._snapshots.get(snapshot_id)
+        if snapshot is None or snapshot[0] != self._relative_path(path).as_posix():
+            raise ProjectWorkspaceError("The file snapshot is missing or no longer valid.")
+        return snapshot[1]
 
     def _resolve_write_target(
         self, raw_path: str | Path
@@ -330,6 +349,44 @@ class ProjectWorkspace:
             return False
         return bool(attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
 
+    def _create_backup(self, target: Path, parent: Path) -> str:
+        """Save exact original bytes in a protected folder beside the target."""
+        backup_dir = parent / ".pyagent-backups"
+        if backup_dir.exists():
+            if (
+                backup_dir.is_symlink()
+                or self._is_junction(backup_dir)
+                or self._is_reparse_point(backup_dir)
+                or not backup_dir.is_dir()
+            ):
+                raise ProjectWorkspaceError("Backup directory is not a safe regular directory.")
+        else:
+            try:
+                backup_dir.mkdir(mode=0o700)
+            except OSError as error:
+                raise ProjectWorkspaceError(
+                    "Unable to create the file backup directory."
+                ) from error
+        try:
+            resolved_backup = backup_dir.resolve(strict=True)
+            resolved_backup.relative_to(self.root)
+            original_bytes = target.read_bytes()
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+            descriptor, backup_name = tempfile.mkstemp(
+                prefix=f"{target.name}.{stamp}.",
+                suffix=".bak",
+                dir=resolved_backup,
+            )
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(original_bytes)
+                stream.flush()
+                os.fsync(stream.fileno())
+            return Path(backup_name).relative_to(self.root).as_posix()
+        except (OSError, ValueError) as error:
+            raise ProjectWorkspaceError(
+                "Unable to create a safe backup of the original file."
+            ) from error
+
     def write_file(
         self,
         path: str | Path,
@@ -349,6 +406,7 @@ class ProjectWorkspace:
 
         parent, target, existing_stat = self._resolve_write_target(path)
         temporary_path: Path | None = None
+        backup_path: str | None = None
         try:
             descriptor, temporary_name = tempfile.mkstemp(
                 prefix=".pyagent-write-",
@@ -391,6 +449,7 @@ class ProjectWorkspace:
                         "File changed since it was read; edit was not applied."
                     )
             if existing_stat is not None:
+                backup_path = self._create_backup(target, parent)
                 os.chmod(temporary_path, stat.S_IMODE(existing_stat.st_mode))
             os.replace(temporary_path, target)
             temporary_path = None
@@ -407,26 +466,34 @@ class ProjectWorkspace:
 
         digest = hashlib.sha256(encoded).hexdigest()
         action = "updated" if existing_stat is not None else "created"
+        backup_note = f" Backup: {backup_path}." if backup_path else ""
         return (
             f"File {action}: {Path(path).as_posix()} "
-            f"({len(encoded)} bytes, SHA-256: {digest})."
+            f"({len(encoded)} bytes, SHA-256: {digest}).{backup_note}"
         )
 
     def edit_file(
-        self, path: str | Path, original_content: str, new_content: str
+        self, path: str | Path, snapshot_id: str, new_content: str
     ) -> str:
-        """Apply an approved full-text edit only if the original snapshot is current."""
-        if not isinstance(original_content, str):
-            raise ProjectWorkspaceError("Original file snapshot must be text.")
-        if not isinstance(new_content, str):
-            raise ProjectWorkspaceError("Replacement file content must be text.")
+        """Apply an approved edit using a retained, path-bound snapshot token."""
+        if not isinstance(snapshot_id, str) or not isinstance(new_content, str):
+            raise ProjectWorkspaceError("A valid snapshot ID and replacement text are required.")
+        relative = self._relative_path(path).as_posix()
+        snapshot = self._snapshots.get(snapshot_id)
+        if snapshot is None or snapshot[0] != relative:
+            raise ProjectWorkspaceError(
+                "The file snapshot is missing, expired, or belongs to another path."
+            )
+        original_content = snapshot[1]
         if original_content == new_content:
             raise ProjectWorkspaceError("The proposed edit does not change the file.")
-        return self.write_file(
+        result = self.write_file(
             path,
             new_content,
             expected_current_content=original_content,
         )
+        self._snapshots.pop(snapshot_id, None)
+        return result
 
     def search_text(self, query: str) -> SearchResult:
         """Case-insensitive literal search with strict file, byte, and result budgets."""
