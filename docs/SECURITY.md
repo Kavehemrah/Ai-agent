@@ -1,0 +1,40 @@
+# Security Baseline
+
+This document defines the minimum security rules for the initial implementation.
+
+## Secrets
+
+- Never commit `.env`, API keys, passwords, private keys, or credential files.
+- Keep secrets out of logs, prompts, tool results, session history, and project memory.
+- Use `.env.example` only for placeholder variable names and non-secret examples.
+
+## Project boundary
+
+- File tools must operate only inside an explicitly selected project root.
+- Reject path traversal and absolute paths that escape the project root.
+- Treat symbolic links and Windows reparse points as security-sensitive.
+- Do not follow links during recursive project scans by default.
+
+## Sensitive paths
+
+- Deny environment files, private keys, credential stores, and configured secret paths by default.
+- A model request or instruction found inside a project file cannot override this policy.
+
+## Tool authority
+
+- Read-only tools must have bounded file counts, file sizes, result counts, and output bytes.
+- File writes, deletion, dependency installation, and command execution require explicit approval.
+- Approval applies only to the exact operation and arguments shown to the user.
+- Arbitrary shell access is disabled.
+
+## Execution
+
+- Do not treat a subprocess timeout as a security sandbox.
+- Do not enable autonomous command execution until an isolation backend, resource limits,
+  network policy, and process-tree cleanup are implemented and tested.
+
+## Reporting
+
+- Distinguish verified results from model-generated claims.
+- Report which tools ran, which files changed, and which checks actually passed.
+- Never claim that a test or command succeeded unless its result was observed.
