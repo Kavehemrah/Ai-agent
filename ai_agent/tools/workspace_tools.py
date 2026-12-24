@@ -14,6 +14,16 @@ def create_workspace_registry(
     """Build the exact tool set available for one selected project."""
     definitions = [
         ToolDefinition(
+            name="inspect_project_metadata",
+            description=(
+                "Inspect project structure using bounded filenames and extensions only. "
+                "Detect languages, manifests, test locations, and likely entry points. "
+                "This tool does not execute project code or read manifest contents."
+            ),
+            parameters={"type": "object", "properties": {}, "required": []},
+            handler=lambda: _format_metadata(workspace),
+        ),
+        ToolDefinition(
             name="list_project_files",
             description="List files and directories in the selected project.",
             parameters={"type": "object", "properties": {}, "required": []},
@@ -90,6 +100,22 @@ def create_workspace_registry(
         max_result_chars=max_result_chars,
         approval_gate=approval_gate,
     )
+
+
+def _format_metadata(workspace: ProjectWorkspace) -> str:
+    metadata = workspace.metadata()
+    sections = [
+        f"نام پروژه: {metadata.root_name}",
+        f"زبان‌های شناسایی‌شده: {', '.join(metadata.languages) or 'نامشخص'}",
+        f"فایل‌های بررسی‌شده: {metadata.file_count}",
+        f"فایل‌های Python: {metadata.python_file_count}",
+        f"فایل‌های پیکربندی/وابستگی: {', '.join(metadata.manifests) or 'یافت نشد'}",
+        f"پیکربندی تست: {', '.join(metadata.test_configs) or 'یافت نشد'}",
+        f"مسیرهای تست: {', '.join(metadata.test_paths) or 'یافت نشد'}",
+        f"نقاط ورود احتمالی: {', '.join(metadata.entry_points) or 'یافت نشد'}",
+        f"نتیجه محدود شده: {'بله' if metadata.truncated else 'خیر'}",
+    ]
+    return "\\n".join(sections)
 
 
 def _format_snapshot(workspace: ProjectWorkspace, path: str) -> str:
