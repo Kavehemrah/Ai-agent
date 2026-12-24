@@ -36,7 +36,7 @@ def test_approval_prompt_fails_closed_and_rejects_late_decision():
 
 
 def test_approval_prompt_rejects_non_boolean_decision():
-    prompt = ApprovalPrompt(_request())
+    prompt = ApprovalPrompt(_request(), timeout_seconds=0.01)
 
     assert prompt.resolve(1) is False
     assert prompt.wait() is False
