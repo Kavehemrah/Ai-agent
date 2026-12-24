@@ -13,12 +13,13 @@ Status: complete and manually verified.
 
 ## M3 — Project understanding and approved file editing
 
-Status: implemented; local regression suite and manual editing/backup workflow verified.
+Status: core implementation in place; editing and backup workflow manually verified. New metadata inspection awaits local verification.
 
 - [x] Select a project root and confine file operations to it.
 - [x] Provide a deterministic, bounded project tree.
 - [x] Read bounded UTF-8 files and search literal text.
-- [x] Detect project languages, manifests, test paths, and likely entry points without executing code.
+- [x] Implement static detection of languages, manifests, test paths, and likely entry points without executing code.
+- [ ] Run the updated local regression suite and manually verify the metadata tool.
 - [x] Exclude generated directories and sensitive paths; reject traversal and links.
 - [x] Expose project tools through schema validation and bounded tool-call execution.
 - [x] Require exact, one-time human approval for file creation and edits.
