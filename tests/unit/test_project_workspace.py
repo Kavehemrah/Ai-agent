@@ -224,26 +224,26 @@ def test_write_file_rejects_non_text_content(tmp_path):
 
 def test_edit_file_applies_change_only_when_original_snapshot_matches(tmp_path):
     target = tmp_path / "app.py"
-    original = "print('before')\\n"
+    original = "print('before')\n"
     target.write_text(original, encoding="utf-8")
     workspace = ProjectWorkspace(tmp_path)
 
-    result = workspace.edit_file("app.py", original, "print('after')\\n")
+    result = workspace.edit_file("app.py", original, "print('after')\n")
 
     assert "updated" in result
-    assert target.read_text(encoding="utf-8") == "print('after')\\n"
+    assert target.read_text(encoding="utf-8") == "print('after')\n"
 
 
 def test_edit_file_rejects_stale_snapshot_without_overwriting_user_change(tmp_path):
     target = tmp_path / "app.py"
-    target.write_text("print('user change')\\n", encoding="utf-8")
+    target.write_text("print('user change')\n", encoding="utf-8")
     workspace = ProjectWorkspace(tmp_path)
 
     with pytest.raises(ProjectWorkspaceError, match="changed since it was read"):
         workspace.edit_file(
             "app.py",
-            "print('old snapshot')\\n",
-            "print('agent proposal')\\n",
+            "print('old snapshot')\n",
+            "print('agent proposal')\n",
         )
 
-    assert target.read_text(encoding="utf-8") == "print('user change')\\n"
+    assert target.read_text(encoding="utf-8") == "print('user change')\n"
