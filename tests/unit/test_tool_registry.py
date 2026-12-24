@@ -82,6 +82,7 @@ def test_workspace_registry_exposes_read_and_approval_gated_write_tools(tmp_path
     )
 
     assert names == {
+        "inspect_project_metadata",
         "list_project_files",
         "read_project_file",
         "search_project_text",
@@ -199,3 +200,14 @@ def test_workspace_edit_denial_leaves_file_unchanged(tmp_path):
 
     assert result.is_error is True
     assert target.read_text(encoding="utf-8") == original
+
+
+def test_workspace_metadata_tool_returns_static_project_summary(tmp_path):
+    (tmp_path / "main.py").write_text("print('hello')", encoding="utf-8")
+    registry = create_workspace_registry(ProjectWorkspace(tmp_path))
+
+    result = registry.execute(ToolCall("metadata-1", "inspect_project_metadata", {}))
+
+    assert result.is_error is False
+    assert "زبان‌های شناسایی‌شده: Python" in result.content
+    assert "نقاط ورود احتمالی: main.py" in result.content
