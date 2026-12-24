@@ -1,9 +1,8 @@
 import time
 
+from config import GEMINI_API_KEY, MODEL_NAME
 from google import genai
 from google.genai import types
-
-from config import GEMINI_API_KEY, MODEL_NAME
 
 
 SYSTEM_PROMPT = """
