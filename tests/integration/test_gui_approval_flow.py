@@ -8,16 +8,14 @@ from typing import Any
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import pytest
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QDialogButtonBox,
-    QMessageBox,
     QTextEdit,
 )
-
-import pytest
 
 from ai_agent.core.tool_models import ModelTurn, ToolCall
 from ai_agent.gui import window as window_module
@@ -88,25 +86,31 @@ def test_gui_approval_bridge_allows_and_denies_safe_tool(
             build_test_registry,
         )
 
-        original_exec = QMessageBox.exec
+        original_exec = QDialog.exec
 
         def automated_dialog(dialog):
             assert dialog.windowTitle() == "تأیید عملیات"
-            assert "safe_approval_probe" in dialog.informativeText()
-            assert "This operation changes nothing." in dialog.detailedText()
+            details = dialog.findChild(QTextEdit, "approvalDetails")
+            assert details is not None
+            displayed = details.toPlainText()
+            assert "safe_approval_probe" in displayed
+            assert "This operation changes nothing." in displayed
+            buttons = dialog.findChild(QDialogButtonBox)
+            assert buttons is not None
+            assert buttons.button(QDialogButtonBox.StandardButton.No).isDefault()
 
             def choose_button():
                 button = (
-                    QMessageBox.StandardButton.Yes
+                    QDialogButtonBox.StandardButton.Yes
                     if approved
-                    else QMessageBox.StandardButton.No
+                    else QDialogButtonBox.StandardButton.No
                 )
-                dialog.button(button).click()
+                buttons.button(button).click()
 
             QTimer.singleShot(0, choose_button)
             return original_exec(dialog)
 
-        monkeypatch.setattr(QMessageBox, "exec", automated_dialog)
+        monkeypatch.setattr(QDialog, "exec", automated_dialog)
 
         repository = SQLiteSessionRepository(tmp_path / f"session-{approved}.sqlite3")
         window = MainWindow(
@@ -133,7 +137,7 @@ def test_gui_approval_bridge_allows_and_denies_safe_tool(
         assert window.service is not None
         assert window.service.history[-1].content == "Approval flow test completed."
         window.close()
-        monkeypatch.setattr(QMessageBox, "exec", original_exec)
+        monkeypatch.setattr(QDialog, "exec", original_exec)
 
 
 
