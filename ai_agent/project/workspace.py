@@ -310,7 +310,9 @@ class ProjectWorkspace:
             try:
                 existing_stat = target.stat(follow_symlinks=False)
             except OSError as error:
-                raise ProjectWorkspaceError("Unable to inspect the existing target file.") from error
+                raise ProjectWorkspaceError(
+                    "Unable to inspect the existing target file."
+                ) from error
             if not target.is_file() or not stat.S_ISREG(existing_stat.st_mode):
                 raise ProjectWorkspaceError("The target must be a regular text file.")
             if getattr(existing_stat, "st_nlink", 1) > 1:
