@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import stat
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
@@ -18,6 +20,7 @@ class WorkspaceLimits:
     max_files: int = 500
     max_file_bytes: int = 256 * 1024
     max_read_bytes: int = 64 * 1024
+    max_write_bytes: int = 64 * 1024
     max_search_files: int = 100
     max_search_bytes: int = 2 * 1024 * 1024
     max_search_results: int = 50
@@ -29,6 +32,7 @@ class WorkspaceLimits:
             self.max_files,
             self.max_file_bytes,
             self.max_read_bytes,
+            self.max_write_bytes,
             self.max_search_files,
             self.max_search_bytes,
             self.max_search_results,
@@ -263,6 +267,125 @@ class ProjectWorkspace:
             raise ProjectWorkspaceError("File is not valid UTF-8 text.") from error
         # Return consistent Unix newlines regardless of the host OS or file format.
         return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+    def _resolve_write_target(
+        self, raw_path: str | Path
+    ) -> tuple[Path, Path, os.stat_result | None]:
+        """Validate a text-file target and its existing parent without following links."""
+        relative = self._relative_path(raw_path)
+        if relative.suffix.casefold() in self.BINARY_SUFFIXES:
+            raise ProjectWorkspaceError("Binary file writes are not supported.")
+        parent = self.root
+        for part in relative.parts[:-1]:
+            parent = parent / part
+            if (
+                parent.is_symlink()
+                or self._is_junction(parent)
+                or self._is_reparse_point(parent)
+                or not parent.is_dir()
+            ):
+                raise ProjectWorkspaceError(
+                    "Parent directories must exist and cannot be links or reparse points."
+                )
+        try:
+            resolved_parent = parent.resolve(strict=True)
+            resolved_parent.relative_to(self.root)
+        except (OSError, ValueError) as error:
+            raise ProjectWorkspaceError(
+                "Target parent does not resolve inside the project root."
+            ) from error
+
+        target = resolved_parent / relative.name
+        existing_stat: os.stat_result | None = None
+        if target.is_symlink() or self._is_junction(target) or self._is_reparse_point(target):
+            raise ProjectWorkspaceError("Symbolic links and reparse points cannot be overwritten.")
+        if target.exists():
+            try:
+                existing_stat = target.stat(follow_symlinks=False)
+            except OSError as error:
+                raise ProjectWorkspaceError("Unable to inspect the existing target file.") from error
+            if not target.is_file() or not stat.S_ISREG(existing_stat.st_mode):
+                raise ProjectWorkspaceError("The target must be a regular text file.")
+            if getattr(existing_stat, "st_nlink", 1) > 1:
+                raise ProjectWorkspaceError("Files with multiple hard links cannot be overwritten.")
+            if existing_stat.st_size > self.limits.max_write_bytes:
+                raise ProjectWorkspaceError("The existing file exceeds the write size limit.")
+        return resolved_parent, target, existing_stat
+
+    @staticmethod
+    def _is_reparse_point(path: Path) -> bool:
+        """Detect Windows reparse points in addition to ordinary symbolic links."""
+        try:
+            attributes = path.stat(follow_symlinks=False).st_file_attributes
+        except (AttributeError, OSError):
+            return False
+        return bool(attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
+
+    def write_file(self, path: str | Path, content: str) -> str:
+        """Atomically create or replace a bounded UTF-8 text file inside the workspace."""
+        if not isinstance(content, str):
+            raise ProjectWorkspaceError("File content must be text.")
+        encoded = content.encode("utf-8")
+        if len(encoded) > self.limits.max_write_bytes:
+            raise ProjectWorkspaceError(
+                f"Content is too large ({len(encoded)} bytes; limit "
+                f"{self.limits.max_write_bytes} bytes)."
+            )
+
+        parent, target, existing_stat = self._resolve_write_target(path)
+        temporary_path: Path | None = None
+        try:
+            descriptor, temporary_name = tempfile.mkstemp(
+                prefix=".pyagent-write-",
+                suffix=".tmp",
+                dir=parent,
+            )
+            temporary_path = Path(temporary_name)
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(encoded)
+                stream.flush()
+                os.fsync(stream.fileno())
+
+            current_parent, current_target, current_stat = self._resolve_write_target(path)
+            if current_parent != parent or current_target != target:
+                raise ProjectWorkspaceError("Target path changed during the write operation.")
+            if (existing_stat is None) != (current_stat is None):
+                raise ProjectWorkspaceError("Target file changed during the write operation.")
+            if (
+                existing_stat is not None
+                and current_stat is not None
+                and (
+                    existing_stat.st_ino != current_stat.st_ino
+                    or existing_stat.st_size != current_stat.st_size
+                    or existing_stat.st_mtime_ns != current_stat.st_mtime_ns
+                )
+            ):
+                raise ProjectWorkspaceError("Target file changed during the write operation.")
+
+            if existing_stat is not None:
+                os.chmod(temporary_path, stat.S_IMODE(existing_stat.st_mode))
+            os.replace(temporary_path, target)
+            temporary_path = None
+        except ProjectWorkspaceError:
+            raise
+        except OSError as error:
+            raise ProjectWorkspaceError("Unable to atomically write the requested file.") from error
+        finally:
+            if temporary_path is not None:
+                try:
+                    temporary_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+        import hashlib
+
+        digest = hashlib.sha256(encoded).hexdigest()
+        action = "updated" if existing_stat is not None else "created"
+        return (
+            f"File {action}: {Path(path).as_posix()} "
+            f"({len(encoded)} bytes, SHA-256: {digest})."
+        )
 
     def search_text(self, query: str) -> SearchResult:
         """Case-insensitive literal search with strict file, byte, and result budgets."""
