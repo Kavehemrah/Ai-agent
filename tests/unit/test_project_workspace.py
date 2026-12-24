@@ -118,3 +118,31 @@ def test_workspace_requires_an_existing_directory(tmp_path):
 def test_workspace_rejects_non_positive_limits(tmp_path):
     with pytest.raises(ValueError):
         WorkspaceLimits(max_files=0)
+
+
+
+def test_tree_and_search_exclude_generated_egg_info_directories(tmp_path):
+    generated = tmp_path / "ai_agent.egg-info"
+    generated.mkdir()
+    (generated / "PKG-INFO").write_text("needle generated metadata", encoding="utf-8")
+    (tmp_path / "app.py").write_text("needle in source", encoding="utf-8")
+    workspace = ProjectWorkspace(tmp_path)
+
+    paths = {entry.path for entry in workspace.tree()}
+    result = workspace.search_text("needle")
+
+    assert not any("egg-info" in path for path in paths)
+    assert [match.path for match in result.matches] == ["app.py"]
+    with pytest.raises(ProjectWorkspaceError):
+        workspace.read_file("ai_agent.egg-info/PKG-INFO")
+
+
+def test_tree_excludes_common_generated_directories_case_insensitively(tmp_path):
+    for name in ("HTMLCOV", ".cache", ".next", "coverage"):
+        directory = tmp_path / name
+        directory.mkdir()
+        (directory / "generated.py").write_text("generated", encoding="utf-8")
+
+    paths = {entry.path for entry in ProjectWorkspace(tmp_path).tree()}
+
+    assert paths == set()
