@@ -530,9 +530,9 @@ class MainWindow(QMainWindow):
                 tofile=f"b/{path}",
                 lineterm="",
             )
-            diff_text = "\\n".join(diff_lines) or "تغییری برای نمایش وجود ندارد."
+            diff_text = "\n".join(diff_lines) or "تغییری برای نمایش وجود ندارد."
             heading = QLabel("ایجنت پیشنهاد ویرایش فایل زیر را دارد؛ تغییرات را بررسی کن:")
-            detail = f"مسیر فایل: {path}\\n\\nDiff پیشنهادی:\\n{diff_text}"
+            detail = f"مسیر فایل: {path}\n\nDiff پیشنهادی:\n{diff_text}"
         elif request.tool_name == "write_project_file":
             path = arguments.get("path", "نامشخص")
             heading = QLabel("ایجنت درخواست ایجاد یا جایگزینی فایل زیر را دارد:")
