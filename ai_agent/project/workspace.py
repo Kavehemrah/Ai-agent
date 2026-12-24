@@ -8,8 +8,8 @@ import os
 import secrets
 import stat
 import tempfile
-from datetime import datetime, timezone
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 
 
@@ -266,13 +266,13 @@ class ProjectWorkspace:
             content = resolved.read_bytes()
         except OSError as error:
             raise ProjectWorkspaceError("Unable to read the requested file.") from error
-        if b"\\x00" in content:
+        if b"\x00" in content:
             raise ProjectWorkspaceError("Binary files cannot be read as text.")
         try:
             text = content.decode("utf-8-sig")
         except UnicodeDecodeError as error:
             raise ProjectWorkspaceError("File is not valid UTF-8 text.") from error
-        return text.replace("\\r\\n", "\\n").replace("\\r", "\\n")
+        return text.replace("\r\n", "\n").replace("\r", "\n")
 
     def read_snapshot(self, path: str | Path) -> tuple[str, str]:
         """Retain a bounded file snapshot and return its opaque token."""
