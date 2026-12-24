@@ -153,13 +153,13 @@ def test_write_file_creates_and_atomically_replaces_text_file(tmp_path):
     (tmp_path / "src").mkdir()
     workspace = ProjectWorkspace(tmp_path)
 
-    created = workspace.write_file("src/new.py", "print('first')\\n")
+    created = workspace.write_file("src/new.py", "print('first')\n")
     assert "created" in created
-    assert (tmp_path / "src" / "new.py").read_text(encoding="utf-8") == "print('first')\\n"
+    assert (tmp_path / "src" / "new.py").read_text(encoding="utf-8") == "print('first')\n"
 
-    updated = workspace.write_file("src/new.py", "print('second')\\n")
+    updated = workspace.write_file("src/new.py", "print('second')\n")
     assert "updated" in updated
-    assert (tmp_path / "src" / "new.py").read_text(encoding="utf-8") == "print('second')\\n"
+    assert (tmp_path / "src" / "new.py").read_text(encoding="utf-8") == "print('second')\n"
 
 
 @pytest.mark.parametrize(
@@ -169,6 +169,7 @@ def test_write_file_creates_and_atomically_replaces_text_file(tmp_path):
         ".env",
         "secrets.txt",
         ".git/config",
+        ".git",
         ".venv/new.py",
         "missing-dir/new.py",
         "binary.exe",
