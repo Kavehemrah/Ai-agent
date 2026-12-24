@@ -100,7 +100,7 @@ class ConversationService:
                 if total_calls > self.max_tool_calls:
                     raise AgentError("حداکثر تعداد فراخوانی ابزار در این پیام تمام شد.")
                 result = registry.execute(call)
-                trace.append(ToolTrace(call, result))
+                trace.append(ToolTrace(call, result, turn.provider_state))
 
         raise AgentError("حداکثر تعداد مراحل استفاده از ابزار تمام شد.")
 
