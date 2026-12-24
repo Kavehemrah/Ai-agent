@@ -66,10 +66,12 @@ class ProjectWorkspace:
         ".git", ".hg", ".svn", ".venv", "venv", "env", "__pycache__",
         "node_modules", ".idea", ".vscode", ".mypy_cache", ".pytest_cache",
         ".ruff_cache", ".tox", "dist", "build", "site-packages",
+        ".ssh", ".aws", ".azure", ".gnupg", ".secrets", "secrets",
     })
     SECRET_PATTERNS = (
-        ".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx",
-        "*credentials*", "*secret*", "id_rsa", "id_ed25519",
+        ".env", ".env.*", "*.pem", "*.key", "*.p8", "*.p12", "*.pfx",
+        "*.kdbx", "*.token", "*credentials*", "*secret*", "*token*",
+        "*api_key*", "*apikey*", "id_rsa", "id_ed25519",
     )
     BINARY_SUFFIXES = frozenset({
         ".7z", ".a", ".avi", ".bin", ".bmp", ".class", ".dll", ".doc",
@@ -112,13 +114,17 @@ class ProjectWorkspace:
         if not text:
             raise ProjectWorkspaceError("A relative project path is required.")
         windows_path = PureWindowsPath(text)
-        relative = Path(text)
-        if relative.is_absolute() or windows_path.is_absolute() or windows_path.drive:
+        if windows_path.is_absolute() or windows_path.drive:
             raise ProjectWorkspaceError("Absolute paths are not allowed.")
+        normalized = text.replace("\\\\", "/")
+        relative = Path(normalized)
         if any(part in ("..", "") for part in relative.parts):
             raise ProjectWorkspaceError("Path traversal is not allowed.")
         if any(part in (".",) for part in relative.parts):
             relative = Path(*(part for part in relative.parts if part != "."))
+        if any(self._is_secret_name(part) or part.casefold() in self.EXCLUDED_DIRS
+               for part in relative.parts[:-1]):
+            raise ProjectWorkspaceError("Access to excluded or sensitive paths is denied.")
         if not relative.parts:
             raise ProjectWorkspaceError("A file path is required.")
         return relative
@@ -191,7 +197,11 @@ class ProjectWorkspace:
                 continue
             nested: list[tuple[Path, int]] = []
             for child in children:
-                if child.is_symlink() or self._is_secret_name(child.name):
+                if (
+                    child.is_symlink()
+                    or self._is_secret_name(child.name)
+                    or child.name.casefold() in self.EXCLUDED_DIRS
+                ):
                     continue
                 child_path = Path(child.path)
                 try:
