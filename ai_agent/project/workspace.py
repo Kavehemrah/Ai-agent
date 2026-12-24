@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import os
 import stat
 import tempfile
@@ -274,6 +275,11 @@ class ProjectWorkspace:
     ) -> tuple[Path, Path, os.stat_result | None]:
         """Validate a text-file target and its existing parent without following links."""
         relative = self._relative_path(raw_path)
+        if any(
+            self._is_secret_name(part) or self._is_excluded_dir(part)
+            for part in relative.parts
+        ):
+            raise ProjectWorkspaceError("Writes to excluded or sensitive paths are denied.")
         if relative.suffix.casefold() in self.BINARY_SUFFIXES:
             raise ProjectWorkspaceError("Binary file writes are not supported.")
         parent = self.root
@@ -377,8 +383,6 @@ class ProjectWorkspace:
                     temporary_path.unlink(missing_ok=True)
                 except OSError:
                     pass
-
-        import hashlib
 
         digest = hashlib.sha256(encoded).hexdigest()
         action = "updated" if existing_stat is not None else "created"
