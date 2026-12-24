@@ -1,7 +1,7 @@
 import pytest
 
 from ai_agent.core.conversation import ConversationService
-from ai_agent.core.errors import ConversationCancelled, ProviderError
+from ai_agent.core.errors import AgentError, ConversationCancelled, ProviderError
 from ai_agent.core.models import Message
 from ai_agent.core.tool_models import ModelTurn, ToolCall
 from ai_agent.tools import ToolDefinition, ToolRegistry
@@ -177,8 +177,6 @@ def test_agent_rejects_tool_loop_when_round_budget_is_exhausted():
         provider, system_instruction="system", tool_registry=registry,
         max_tool_rounds=2,
     )
-
-    from ai_agent.core.errors import AgentError
 
     with pytest.raises(AgentError, match="مراحل استفاده از ابزار"):
         service.ask("inspect")
