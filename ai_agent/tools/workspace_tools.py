@@ -17,7 +17,7 @@ def create_workspace_registry(
             name="list_project_files",
             description="List files and directories in the selected project.",
             parameters={"type": "object", "properties": {}, "required": []},
-            handler=lambda: "\n".join(
+            handler=lambda: "\\n".join(
                 f"{entry.kind}: {entry.path}"
                 for entry in workspace.tree()
             ) or "پروژه خالی است.",
@@ -45,9 +45,11 @@ def create_workspace_registry(
         ToolDefinition(
             name="edit_project_file",
             description=(
-                "Immediately call this tool when the user requests editing an existing project file. "
-                "Do not ask for a separate chat confirmation; the GUI displays the "
-                "unified diff and requests explicit approval before applying the edit. "
+                "Immediately call this tool when the user requests editing "
+                "an existing project file. "
+                "Do not ask for a separate chat confirmation; the GUI "
+                "displays the unified diff and requests explicit approval "
+                "before applying the edit. "
                 "Use the exact original content returned by read_project_file."
             ),
             parameters={
@@ -100,4 +102,4 @@ def _format_search(workspace: ProjectWorkspace, query: str) -> str:
         f"فایل‌های ردشده: {result.files_skipped}؛ "
         f"نتیجه ناقص: {'بله' if result.truncated else 'خیر'}"
     )
-    return "\n".join([summary, *lines])
+    return "\\n".join([summary, *lines])
