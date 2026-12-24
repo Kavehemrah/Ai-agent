@@ -146,3 +146,75 @@ def test_tree_excludes_common_generated_directories_case_insensitively(tmp_path)
     paths = {entry.path for entry in ProjectWorkspace(tmp_path).tree()}
 
     assert paths == set()
+
+
+
+def test_write_file_creates_and_atomically_replaces_text_file(tmp_path):
+    (tmp_path / "src").mkdir()
+    workspace = ProjectWorkspace(tmp_path)
+
+    created = workspace.write_file("src/new.py", "print('first')\\n")
+    assert "created" in created
+    assert (tmp_path / "src" / "new.py").read_text(encoding="utf-8") == "print('first')\\n"
+
+    updated = workspace.write_file("src/new.py", "print('second')\\n")
+    assert "updated" in updated
+    assert (tmp_path / "src" / "new.py").read_text(encoding="utf-8") == "print('second')\\n"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "../outside.py",
+        ".env",
+        "secrets.txt",
+        ".git/config",
+        ".venv/new.py",
+        "missing-dir/new.py",
+        "binary.exe",
+    ],
+)
+def test_write_file_rejects_unsafe_or_invalid_targets(tmp_path, path):
+    workspace = ProjectWorkspace(tmp_path)
+
+    with pytest.raises(ProjectWorkspaceError):
+        workspace.write_file(path, "content")
+
+
+def test_write_file_rejects_symlink_target_and_parent(tmp_path):
+    outside = tmp_path.parent / f"{tmp_path.name}-outside.py"
+    outside.write_text("outside", encoding="utf-8")
+    (tmp_path / "linked-parent").mkdir()
+    try:
+        (tmp_path / "escape.py").symlink_to(outside)
+        (tmp_path / "linked-parent-link").symlink_to(
+            tmp_path / "linked-parent", target_is_directory=True
+        )
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is not available in this environment.")
+
+    workspace = ProjectWorkspace(tmp_path)
+    with pytest.raises(ProjectWorkspaceError):
+        workspace.write_file("escape.py", "overwrite")
+    with pytest.raises(ProjectWorkspaceError):
+        workspace.write_file("linked-parent-link/other.py", "write")
+
+
+def test_write_file_enforces_content_budget_without_changing_existing_file(tmp_path):
+    (tmp_path / "app.py").write_text("original", encoding="utf-8")
+    workspace = ProjectWorkspace(
+        tmp_path,
+        limits=WorkspaceLimits(max_write_bytes=8),
+    )
+
+    with pytest.raises(ProjectWorkspaceError, match="too large"):
+        workspace.write_file("app.py", "replacement is too long")
+
+    assert (tmp_path / "app.py").read_text(encoding="utf-8") == "original"
+
+
+def test_write_file_rejects_non_text_content(tmp_path):
+    workspace = ProjectWorkspace(tmp_path)
+
+    with pytest.raises(ProjectWorkspaceError, match="text"):
+        workspace.write_file("app.py", b"not text")
