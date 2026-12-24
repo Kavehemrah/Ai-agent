@@ -1,5 +1,6 @@
 from ai_agent.core.tool_models import ToolCall
 from ai_agent.project import ProjectWorkspace
+from ai_agent.security.approvals import ApprovalGate
 from ai_agent.tools import ToolDefinition, ToolRegistry, create_workspace_registry
 
 
@@ -64,7 +65,7 @@ def test_registry_enforces_argument_types_and_result_budget():
     assert len(truncated.content) <= 32
 
 
-def test_workspace_registry_exposes_only_read_operations(tmp_path):
+def test_workspace_registry_exposes_read_and_approval_gated_write_tools(tmp_path):
     (tmp_path / "app.py").write_text("print('hello')", encoding="utf-8")
     registry = create_workspace_registry(ProjectWorkspace(tmp_path))
 
@@ -72,8 +73,73 @@ def test_workspace_registry_exposes_only_read_operations(tmp_path):
     read_result = registry.execute(
         ToolCall("1", "read_project_file", {"path": "app.py"})
     )
+    denied = registry.execute(
+        ToolCall(
+            "2",
+            "write_project_file",
+            {"path": "app.py", "content": "print('updated')"},
+        )
+    )
 
     assert names == {
-        "list_project_files", "read_project_file", "search_project_text"
+        "list_project_files",
+        "read_project_file",
+        "search_project_text",
+        "write_project_file",
     }
     assert read_result.content == "print('hello')"
+    assert denied.is_error is True
+    assert "no approval gate" in denied.content
+    assert (tmp_path / "app.py").read_text(encoding="utf-8") == "print('hello')"
+
+
+def test_workspace_write_requires_approval_for_exact_path_and_content(tmp_path):
+    target = tmp_path / "app.py"
+    target.write_text("print('before')", encoding="utf-8")
+    approved_requests = []
+
+    def approve(request):
+        approved_requests.append(request)
+        return True
+
+    registry = create_workspace_registry(
+        ProjectWorkspace(tmp_path),
+        approval_gate=ApprovalGate(approve),
+    )
+    proposed_content = "print('after')"
+    result = registry.execute(
+        ToolCall(
+            "write-1",
+            "write_project_file",
+            {"path": "app.py", "content": proposed_content},
+        )
+    )
+
+    assert result.is_error is False
+    assert target.read_text(encoding="utf-8") == proposed_content
+    assert len(approved_requests) == 1
+    assert approved_requests[0].tool_name == "write_project_file"
+    assert '"path":"app.py"' in approved_requests[0].arguments_json
+    assert proposed_content in approved_requests[0].arguments_json
+
+
+def test_workspace_write_denial_leaves_existing_file_unchanged(tmp_path):
+    target = tmp_path / "app.py"
+    original = "print('original')"
+    target.write_text(original, encoding="utf-8")
+    registry = create_workspace_registry(
+        ProjectWorkspace(tmp_path),
+        approval_gate=ApprovalGate(lambda request: False),
+    )
+
+    result = registry.execute(
+        ToolCall(
+            "write-denied",
+            "write_project_file",
+            {"path": "app.py", "content": "print('not-approved')"},
+        )
+    )
+
+    assert result.is_error is True
+    assert "not approved" in result.content
+    assert target.read_text(encoding="utf-8") == original
