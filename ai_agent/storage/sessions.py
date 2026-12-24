@@ -21,18 +21,18 @@ _MAX_STORED_RESULT_CHARS = 4000
 _MAX_STORED_ARGUMENTS_CHARS = 4000
 _REDACTED = "[REDACTED]"
 _SECRET_KEY_PATTERN = re.compile(
-    r"(?:api[_-]?key|password|passwd|secret|access[_-]?token|refresh[_-]?token|"
+    r"(?:api[_-]?key|password|passwd|secret|token|access[_-]?token|refresh[_-]?token|"
     r"authorization|client[_-]?secret|private[_-]?key)",
     re.IGNORECASE,
 )
 _SECRET_ASSIGNMENT_PATTERN = re.compile(
-    r"""(?i)\\b(password|passwd|secret|access[_-]?token|refresh[_-]?token|"""
+    r"""(?i)\b(password|passwd|secret|token|access[_-]?token|refresh[_-]?token|"""
     r"""api[_-]?key|authorization|client[_-]?secret|private[_-]?key)"""
-    r"""(\\s*[:=]\\s*)(?:"[^"]*"|'[^']*'|[^\\s,;]+)"""
+    r"""(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)"""
 )
-_BEARER_PATTERN = re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/-]+=*")
+_BEARER_PATTERN = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
 _URL_SECRET_PATTERN = re.compile(
-    r"(?i)([?&](?:token|access_token|refresh_token|api_key|key|secret)=)[^&\\s]+"
+    r"(?i)([?&](?:token|access_token|refresh_token|api_key|key|secret)=)[^&\s]+"
 )
 
 
