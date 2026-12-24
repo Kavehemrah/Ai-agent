@@ -240,10 +240,10 @@ def test_gui_file_write_requires_visible_exact_approval(
 
 
 class _FakeEditProvider:
-    def __init__(self, path: str, original: str, proposed: str) -> None:
+    def __init__(self, path: str, snapshot_id: str, proposed: str) -> None:
         self.turn = 0
         self.path = path
-        self.original = original
+        self.snapshot_id = snapshot_id
         self.proposed = proposed
 
     def generate(self, *args: Any, **kwargs: Any) -> str:
@@ -259,7 +259,7 @@ class _FakeEditProvider:
                         name="edit_project_file",
                         arguments={
                             "path": self.path,
-                            "original_content": self.original,
+                            "snapshot_id": self.snapshot_id,
                             "content": self.proposed,
                         },
                     ),
@@ -277,7 +277,9 @@ def test_gui_file_edit_shows_unified_diff_and_requires_approval(
     original = "def value():\n    return 1\n"
     proposed = "def value():\n    return 2\n"
     target.write_text(original, encoding="utf-8")
-    provider = _FakeEditProvider("module.py", original, proposed)
+    workspace = ProjectWorkspace(tmp_path)
+    _, snapshot_id = workspace.read_snapshot("module.py")
+    provider = _FakeEditProvider("module.py", snapshot_id, proposed)
     repository = SQLiteSessionRepository(
         tmp_path / f"edit-session-{approved}.sqlite3"
     )
@@ -287,7 +289,7 @@ def test_gui_file_edit_shows_unified_diff_and_requires_approval(
         system_instruction="Test",
         model_name="fake",
     )
-    window.workspace = ProjectWorkspace(tmp_path)
+    window.workspace = workspace
     window.input.setPlainText("Edit module.py.")
     original_exec = QDialog.exec
 
