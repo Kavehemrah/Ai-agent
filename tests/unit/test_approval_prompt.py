@@ -14,8 +14,8 @@ def _request():
 def test_approval_prompt_returns_positive_decision_once():
     prompt = ApprovalPrompt(_request())
 
-    assert prompt.resolve(True) is False
-    assert prompt.wait() is False
+    assert prompt.resolve(True) is True
+    assert prompt.wait() is True
     assert prompt.resolve(False) is False
     assert prompt.wait() is True
 
@@ -27,12 +27,12 @@ def test_approval_prompt_rejects_denial():
     assert prompt.wait() is False
 
 
-def test_approval_prompt_fails_closed_when_timed_out():
+def test_approval_prompt_fails_closed_and_rejects_late_decision():
     prompt = ApprovalPrompt(_request(), timeout_seconds=0.01)
 
     assert prompt.wait() is False
-    assert prompt.resolve(True) is True
-    assert prompt.wait() is True
+    assert prompt.resolve(True) is False
+    assert prompt.wait() is False
 
 
 def test_approval_prompt_rejects_non_boolean_decision():
