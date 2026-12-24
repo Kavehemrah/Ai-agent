@@ -77,3 +77,36 @@ def test_empty_message_is_rejected():
 
     with pytest.raises(ValueError):
         Message("user", "  ")
+
+
+def test_initial_history_is_used_for_the_next_request():
+    history = [Message("user", "قبلی"), Message("assistant", "پاسخ قبلی")]
+    provider = FakeProvider(["پاسخ جدید"])
+    service = ConversationService(
+        provider, system_instruction="system", initial_history=history
+    )
+
+    service.ask("ادامه")
+
+    assert provider.calls[0][0] == [*history, Message("user", "ادامه")]
+
+
+def test_turn_is_persisted_only_after_a_successful_response():
+    saved_turns = []
+    provider = FakeProvider([ProviderError("offline"), "پاسخ موفق"])
+    service = ConversationService(
+        provider,
+        system_instruction="system",
+        persist_turn=lambda user, assistant: saved_turns.append((user, assistant)),
+    )
+
+    try:
+        service.ask("پرسش")
+    except ProviderError:
+        pass
+
+    assert saved_turns == []
+    assert service.ask("پرسش") == "پاسخ موفق"
+    assert saved_turns == [
+        (Message("user", "پرسش"), Message("assistant", "پاسخ موفق"))
+    ]

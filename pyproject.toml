@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-agent"
-version = "0.1.0"
+version = "0.2.0"
 description = "A human-supervised Python coding agent powered by Gemini."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "google-genai>=1.0.0",
     "python-dotenv>=1.0.0",
+    "PySide6>=6.7.0",
 ]
 
 [project.optional-dependencies]

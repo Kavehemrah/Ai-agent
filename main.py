@@ -1,8 +1,11 @@
-"""PyAgent command-line entry point."""
+"""PyAgent desktop entry point (CLI remains available with --cli)."""
 
-from ai_agent.cli.app import run_cli
+import argparse
+from pathlib import Path
+
 from ai_agent.core.conversation import ConversationService
 from ai_agent.providers.factory import create_gemini_provider
+from ai_agent.storage.sessions import SQLiteSessionRepository
 from config import get_settings
 
 SYSTEM_PROMPT = """
@@ -37,17 +40,47 @@ SYSTEM_PROMPT = """
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="PyAgent")
+    parser.add_argument(
+        "--cli",
+        action="store_true",
+        help="Run the terminal interface instead of the desktop interface.",
+    )
+    args = parser.parse_args()
+
     settings = get_settings()
     provider = create_gemini_provider(
         api_key=settings.gemini_api_key,
         model=settings.model_name,
     )
-    service = ConversationService(
+
+    if args.cli:
+        from ai_agent.cli.app import run_cli
+
+        service = ConversationService(
+            provider,
+            system_instruction=SYSTEM_PROMPT,
+            temperature=0.2,
+        )
+        run_cli(service)
+        return
+
+    from PySide6.QtWidgets import QApplication
+
+    from ai_agent.gui.window import MainWindow
+
+    application = QApplication([])
+    application.setApplicationName("PyAgent")
+    database_path = Path.home() / ".pyagent" / "sessions.sqlite3"
+    repository = SQLiteSessionRepository(database_path)
+    window = MainWindow(
         provider,
+        repository,
         system_instruction=SYSTEM_PROMPT,
-        temperature=0.2,
+        model_name=settings.model_name,
     )
-    run_cli(service)
+    window.show()
+    application.exec()
 
 
 if __name__ == "__main__":

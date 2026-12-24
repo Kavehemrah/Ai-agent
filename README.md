@@ -6,13 +6,23 @@ Ai-agent is evolving from a conversational Python assistant into a project-aware
 
 ## Current status
 
-**Milestone:** M1 — Reliable conversational core (in development).
+**Milestone:** M2 — Persistent sessions and Persian desktop interface.
 
-The current branch introduces a provider-neutral conversation service, a Gemini adapter, bounded retries for transient provider failures, and a thin interactive CLI. Conversation history is currently held in memory and is lost when the process exits. Persistent sessions are planned for M2.
+The application provides a provider-neutral conversation service, a Gemini adapter, bounded retries for transient provider failures, SQLite-backed conversation history, a Persian right-to-left PySide6 desktop interface, and an optional CLI. Sessions and completed message pairs survive application restarts.
 
 The default model is `gemini-2.5-flash`. Override it locally with `GEMINI_MODEL` in `.env`. Gemini free-tier daily quota exhaustion is treated as a non-retryable error; temporary service, network, and rate-limit failures use bounded retries.
 
-No project-inspection tools, file-writing tools, shell execution, or autonomous tool calls are enabled.
+No project-inspection tools, file-writing tools, shell execution, or autonomous tool calls are enabled yet.
+
+## Interface
+
+- Persian right-to-left layout.
+- Sidebar with previous conversations and a new-chat action.
+- Chat transcript with distinct user and assistant messages.
+- Multiline message editor; Ctrl+Enter sends, Enter inserts a new line.
+- Model indicator and request status.
+- Model calls run in a background thread so the window remains responsive.
+- Conversation history is stored locally in `~/.pyagent/sessions.sqlite3` (on Windows, inside the user home directory).
 
 ## Core principles
 
@@ -24,15 +34,6 @@ No project-inspection tools, file-writing tools, shell execution, or autonomous 
 - Persistent, inspectable session history and project memory.
 - Deterministic tests that do not require live Gemini access.
 
-## Planned capabilities
-
-1. Understand a Python project and its structure.
-2. Maintain session history and project-specific context.
-3. Produce an implementation plan before changing files.
-4. Request approval before writes, installs, or command execution.
-5. Apply bounded changes and run approved tests in an isolated environment.
-6. Report changed files, test results, and remaining risks.
-
 ## Development
 
 Python 3.12 is required. Install the project and development dependencies:
@@ -43,17 +44,23 @@ ruff check .
 pytest
 ```
 
-Set `GEMINI_API_KEY` in a local `.env` file before launching the CLI. The model setting is optional:
+Set `GEMINI_API_KEY` in a local `.env` file before launching the application. The model setting is optional:
 
 ```dotenv
 GEMINI_API_KEY=your-key
 GEMINI_MODEL=gemini-2.5-flash
 ```
 
-Run the application:
+Launch the desktop application:
 
 ```powershell
 python main.py
+```
+
+Launch the terminal interface if needed:
+
+```powershell
+python main.py --cli
 ```
 
 Never commit API keys, environment files, local databases, virtual environments, or project secrets.

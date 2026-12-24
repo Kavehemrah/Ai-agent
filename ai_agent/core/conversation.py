@@ -1,5 +1,6 @@
-"""In-memory conversational service, independent of any model SDK."""
+"""Provider-neutral conversational service with optional persistence."""
 
+from collections.abc import Callable, Sequence
 from threading import Event
 
 from ai_agent.core.errors import ConversationCancelled
@@ -18,6 +19,8 @@ class ConversationService:
         max_history_messages: int = 40,
         retry_policy: RetryPolicy | None = None,
         cancellation_event: Event | None = None,
+        initial_history: Sequence[Message] = (),
+        persist_turn: Callable[[Message, Message], None] | None = None,
     ) -> None:
         if max_history_messages < 2:
             raise ValueError("max_history_messages must be at least 2.")
@@ -27,7 +30,10 @@ class ConversationService:
         self.max_history_messages = max_history_messages
         self.retry_policy = retry_policy or RetryPolicy()
         self.cancellation_event = cancellation_event or Event()
-        self._history: list[Message] = []
+        self.persist_turn = persist_turn
+        self._history = list(initial_history)[-max_history_messages:]
+        if len(self._history) % 2:
+            raise ValueError("Initial history must contain complete user/assistant turns.")
 
     @property
     def history(self) -> tuple[Message, ...]:
@@ -47,7 +53,10 @@ class ConversationService:
         )
         if not answer or not answer.strip():
             raise ValueError("Provider returned an empty response.")
-        self._history.extend((user_message, Message(role="assistant", content=answer)))
+        assistant_message = Message(role="assistant", content=answer)
+        if self.persist_turn is not None:
+            self.persist_turn(user_message, assistant_message)
+        self._history.extend((user_message, assistant_message))
         if len(self._history) > self.max_history_messages:
             self._history = self._history[-self.max_history_messages :]
         return answer
