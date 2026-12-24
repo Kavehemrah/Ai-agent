@@ -143,3 +143,53 @@ def test_workspace_write_denial_leaves_existing_file_unchanged(tmp_path):
     assert result.is_error is True
     assert "not approved" in result.content
     assert target.read_text(encoding="utf-8") == original
+
+
+
+def test_workspace_edit_requires_approval_and_applies_exact_snapshot(tmp_path):
+    target = tmp_path / "app.py"
+    original = "print('before')"
+    target.write_text(original, encoding="utf-8")
+    approved_requests = []
+    registry = create_workspace_registry(
+        ProjectWorkspace(tmp_path),
+        approval_gate=ApprovalGate(lambda request: approved_requests.append(request) or True),
+    )
+
+    result = registry.execute(
+        ToolCall(
+            "edit-1",
+            "edit_project_file",
+            {
+                "path": "app.py",
+                "original_content": original,
+                "content": "print('after')",
+            },
+        )
+    )
+
+    assert result.is_error is False
+    assert target.read_text(encoding="utf-8") == "print('after')"
+    assert len(approved_requests) == 1
+    assert approved_requests[0].tool_name == "edit_project_file"
+
+
+def test_workspace_edit_denial_leaves_file_unchanged(tmp_path):
+    target = tmp_path / "app.py"
+    original = "print('before')"
+    target.write_text(original, encoding="utf-8")
+    registry = create_workspace_registry(
+        ProjectWorkspace(tmp_path),
+        approval_gate=ApprovalGate(lambda request: False),
+    )
+
+    result = registry.execute(
+        ToolCall(
+            "edit-denied",
+            "edit_project_file",
+            {"path": "app.py", "original_content": original, "content": "print('after')"},
+        )
+    )
+
+    assert result.is_error is True
+    assert target.read_text(encoding="utf-8") == original
