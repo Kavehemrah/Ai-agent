@@ -28,7 +28,9 @@ This document defines the minimum security rules for the initial implementation.
 - Exclude virtual environments, caches, build outputs, package metadata (`*.egg-info`),
   and common generated directories from project scans.
 - File writes, deletion, dependency installation, and command execution require explicit approval.
-- Text writes are UTF-8, size-bounded, confined to existing project directories, and use same-directory atomic replacement.\n- Reject link/reparse-point targets, hard-linked files, sensitive paths, generated directories, and binary suffixes for writes.\n- Approval must display the exact target path and complete proposed content; no write occurs on denial or timeout.
+- Text writes are UTF-8, size-bounded, confined to existing project directories, and use same-directory atomic replacement.
+- Reject link/reparse-point targets, hard-linked files, sensitive paths, generated directories, and binary suffixes for writes.
+- Approval must display the exact target path and complete proposed content; no write occurs on denial or timeout.
 - Approval applies only to the exact operation and arguments shown to the user.
 - Protected tools are denied when no approval gate is configured.
 - Each protected tool call receives a unique approval request; decisions are never cached or reused.
