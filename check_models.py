@@ -1,4 +1,4 @@
-"""Check available Gemini models and probe candidate models with real requests."""
+"""Check candidate Gemini models with real, non-empty generation responses."""
 
 from google import genai
 from google.genai import types
@@ -42,11 +42,26 @@ def main() -> None:
             )
             continue
 
-        print(f"SUCCESS | response={response.text!r}", flush=True)
+        response_text = getattr(response, "text", None)
+        if not isinstance(response_text, str) or not response_text.strip():
+            candidates_info = [
+                {
+                    "finish_reason": getattr(candidate, "finish_reason", None),
+                    "content": getattr(candidate, "content", None),
+                }
+                for candidate in (getattr(response, "candidates", None) or [])
+            ]
+            print(
+                f"EMPTY_RESPONSE | candidates={candidates_info!r}",
+                flush=True,
+            )
+            continue
+
+        print(f"SUCCESS | response={response_text!r}", flush=True)
         print(f"\nWORKING_MODEL={model_name}")
         return
 
-    print("\nNo candidate model completed a generation request.")
+    print("\nNo candidate model returned usable text.")
     raise SystemExit(1)
 
 
