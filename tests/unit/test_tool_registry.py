@@ -88,7 +88,8 @@ def test_workspace_registry_exposes_read_and_approval_gated_write_tools(tmp_path
         "edit_project_file",
         "write_project_file",
     }
-    assert read_result.content == "print('hello')"
+    assert read_result.content.startswith("print('hello')")
+    assert "[PYAGENT_SNAPSHOT_ID:" in read_result.content
     assert denied.is_error is True
     assert "no approval gate" in denied.content
     assert (tmp_path / "app.py").read_text(encoding="utf-8") == "print('hello')"
@@ -151,9 +152,11 @@ def test_workspace_edit_requires_approval_and_applies_exact_snapshot(tmp_path):
     target = tmp_path / "app.py"
     original = "print('before')"
     target.write_text(original, encoding="utf-8")
+    workspace = ProjectWorkspace(tmp_path)
+    _, snapshot_id = workspace.read_snapshot("app.py")
     approved_requests = []
     registry = create_workspace_registry(
-        ProjectWorkspace(tmp_path),
+        workspace,
         approval_gate=ApprovalGate(lambda request: approved_requests.append(request) or True),
     )
 
@@ -163,7 +166,7 @@ def test_workspace_edit_requires_approval_and_applies_exact_snapshot(tmp_path):
             "edit_project_file",
             {
                 "path": "app.py",
-                "original_content": original,
+                "snapshot_id": snapshot_id,
                 "content": "print('after')",
             },
         )
@@ -179,8 +182,10 @@ def test_workspace_edit_denial_leaves_file_unchanged(tmp_path):
     target = tmp_path / "app.py"
     original = "print('before')"
     target.write_text(original, encoding="utf-8")
+    workspace = ProjectWorkspace(tmp_path)
+    _, snapshot_id = workspace.read_snapshot("app.py")
     registry = create_workspace_registry(
-        ProjectWorkspace(tmp_path),
+        workspace,
         approval_gate=ApprovalGate(lambda request: False),
     )
 
@@ -188,7 +193,7 @@ def test_workspace_edit_denial_leaves_file_unchanged(tmp_path):
         ToolCall(
             "edit-denied",
             "edit_project_file",
-            {"path": "app.py", "original_content": original, "content": "print('after')"},
+            {"path": "app.py", "snapshot_id": snapshot_id, "content": "print('after')"},
         )
     )
 
