@@ -32,7 +32,16 @@ def test_read_file_returns_utf8_content_within_limits(tmp_path):
     assert workspace.read_file("README.md") == "سلام\nPyAgent"
 
 
-@pytest.mark.parametrize(\n    "path",\n    ["../outside.txt", "..\\\\outside.txt", "/etc/passwd", "C:\\\\Windows\\\\win.ini", "\\\\\\\\server\\\\share\\\\file.txt"],\n)
+@pytest.mark.parametrize(
+    "path",
+    [
+        "../outside.txt",
+        "..\\outside.txt",
+        "/etc/passwd",
+        "C:\\Windows\\win.ini",
+        "\\\\server\\share\\file.txt",
+    ],
+)
 def test_read_file_rejects_paths_outside_workspace(tmp_path, path):
     workspace = ProjectWorkspace(tmp_path)
 
@@ -42,6 +51,8 @@ def test_read_file_rejects_paths_outside_workspace(tmp_path, path):
 
 def test_read_file_rejects_secret_files_and_oversized_files(tmp_path):
     (tmp_path / ".env.local").write_text("SECRET=value", encoding="utf-8")
+    (tmp_path / ".ssh").mkdir()
+    (tmp_path / ".ssh" / "id_rsa").write_text("PRIVATE KEY", encoding="utf-8")
     (tmp_path / "large.txt").write_text("x" * 100, encoding="utf-8")
     workspace = ProjectWorkspace(
         tmp_path,
@@ -52,6 +63,8 @@ def test_read_file_rejects_secret_files_and_oversized_files(tmp_path):
         workspace.read_file(".env.local")
     with pytest.raises(ProjectWorkspaceError, match="too large"):
         workspace.read_file("large.txt")
+    with pytest.raises(ProjectWorkspaceError):
+        workspace.read_file(".ssh/id_rsa")
 
 
 def test_search_text_returns_bounded_literal_matches(tmp_path):
