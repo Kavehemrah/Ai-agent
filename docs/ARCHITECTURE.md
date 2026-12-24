@@ -279,3 +279,17 @@ The first implementation is ready for local use when it can:
 - recover cleanly from transient provider errors and user cancellation.
 
 Until the execution-isolation milestone is complete, it must not claim to safely execute arbitrary project commands autonomously.
+
+
+## Snapshot-based editing and automatic backups
+
+The read tool retains a bounded file snapshot in the selected workspace and returns an
+opaque, path-bound token with the file content. The model passes that token and the
+proposed replacement to `edit_project_file`; it does not reconstruct the original text.
+The GUI obtains the retained source text to render the unified diff. The workspace
+rejects missing, reused, path-mismatched, or stale snapshots.
+
+Before replacing any existing file, the workspace stores the exact original bytes in a
+`.pyagent-backups` directory beside that file. Backup creation must succeed before the
+atomic replacement proceeds. New files do not need a backup. Backup directories are
+excluded from project browsing, search, and direct file access.
