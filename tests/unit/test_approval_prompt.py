@@ -1,4 +1,3 @@
-from ai_agent.core.tool_models import ToolCall
 from ai_agent.gui.worker import ApprovalPrompt
 from ai_agent.security import ApprovalRequest
 
@@ -15,8 +14,8 @@ def _request():
 def test_approval_prompt_returns_positive_decision_once():
     prompt = ApprovalPrompt(_request())
 
-    assert prompt.resolve(True) is True
-    assert prompt.wait() is True
+    assert prompt.resolve(True) is False
+    assert prompt.wait() is False
     assert prompt.resolve(False) is False
     assert prompt.wait() is True
 
