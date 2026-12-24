@@ -136,21 +136,17 @@ This is a target structure, not a requirement to create every module in the firs
 
 The loop must enforce maximum model turns, tool calls, wall-clock duration, output size, and repeated-call detection. Tool errors must be represented as structured results; they must not be silently treated as success.
 
-## 6. Initial tool set
+## 6. Project tools and execution boundary
 
-The first usable milestone should be read-focused:
+The current selected-workspace tool set provides:
 
-- `project_tree`: return a bounded directory tree, excluding ignored and sensitive paths.
-- `read_file`: read a file within the project root with byte and line limits.
-- `search_text`: search text with limits on file count, result count, and file size.
-- `project_metadata`: report detected language, project manifests, and test configuration.
+- `inspect_project_metadata`: detect languages, manifests, test locations, and likely entry points from bounded filenames and extensions; it does not execute code or read manifest contents.
+- `list_project_files`: return the bounded project tree.
+- `read_project_file`: read a bounded UTF-8 file and retain a path-bound snapshot for a possible edit.
+- `search_project_text`: perform bounded literal text search.
+- `write_project_file` and `edit_project_file`: create or modify text files only after fresh human approval. Edits use a retained snapshot, a GUI diff preview, stale-content validation, and a byte-exact backup before replacing an existing file.
 
-The next milestone may add:
-
-- `write_file` and `edit_file`: require approval, reject protected paths, and use atomic replacement where practical.
-- `run_tests`: require approval and use a restricted command allowlist and isolated working directory.
-
-No general-purpose Bash or shell tool is included in the initial design.
+All tools are available only for an explicitly selected workspace. There is no shell or code-execution tool. A future test runner must not be added until the isolation requirements in section 11 are implemented and tested.
 
 ## 7. Filesystem security
 
