@@ -251,9 +251,11 @@ class ProjectWorkspace:
         if b"\x00" in content:
             raise ProjectWorkspaceError("Binary files cannot be read as text.")
         try:
-            return content.decode("utf-8-sig")
+            text = content.decode("utf-8-sig")
         except UnicodeDecodeError as error:
             raise ProjectWorkspaceError("File is not valid UTF-8 text.") from error
+        # Return consistent Unix newlines regardless of the host OS or file format.
+        return text.replace("\r\n", "\n").replace("\r", "\n")
 
     def search_text(self, query: str) -> SearchResult:
         """Case-insensitive literal search with strict file, byte, and result budgets."""
