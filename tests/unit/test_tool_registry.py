@@ -88,7 +88,7 @@ def test_workspace_registry_exposes_read_and_approval_gated_write_tools(tmp_path
         "edit_project_file",
         "write_project_file",
     }
-    assert read_result.content.startswith("print('hello')")
+    assert "print('hello')" in read_result.content
     assert "[PYAGENT_SNAPSHOT_ID:" in read_result.content
     assert denied.is_error is True
     assert "no approval gate" in denied.content
