@@ -268,7 +268,7 @@ def test_read_snapshot_retains_content_and_binds_token_to_path(tmp_path):
 
 def test_existing_file_is_backed_up_before_replacement(tmp_path):
     target = tmp_path / "src.py"
-    original = b"original\\r\\nbytes\\x00"
+    original = b"original\r\nbytes\x00"
     target.write_bytes(original)
     workspace = ProjectWorkspace(tmp_path)
 
@@ -295,12 +295,12 @@ def test_new_file_does_not_create_backup(tmp_path):
 
 def test_edit_file_uses_snapshot_and_creates_backup(tmp_path):
     target = tmp_path / "app.py"
-    original = "print('before')\\n"
+    original = "print('before')\n"
     target.write_text(original, encoding="utf-8")
     workspace = ProjectWorkspace(tmp_path)
     _, snapshot_id = workspace.read_snapshot("app.py")
 
-    result = workspace.edit_file("app.py", snapshot_id, "print('after')\\n")
+    result = workspace.edit_file("app.py", snapshot_id, "print('after')\n")
 
     backups = list((tmp_path / ".pyagent-backups").glob("app.py.*.bak"))
     assert len(backups) == 1
