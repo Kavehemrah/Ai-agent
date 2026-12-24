@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ai_agent.core.tool_models import ToolCall, ToolResult
+from ai_agent.security.approvals import ApprovalGate
 
 ToolHandler = Callable[..., str]
 
@@ -18,6 +19,7 @@ class ToolDefinition:
     description: str
     parameters: dict[str, Any]
     handler: ToolHandler
+    requires_approval: bool = False
 
 
 class ToolRegistry:
@@ -28,10 +30,12 @@ class ToolRegistry:
         definitions: tuple[ToolDefinition, ...] | list[ToolDefinition],
         *,
         max_result_chars: int = 12_000,
+        approval_gate: ApprovalGate | None = None,
     ) -> None:
         if max_result_chars <= 0:
             raise ValueError("max_result_chars must be positive.")
         self.max_result_chars = max_result_chars
+        self.approval_gate = approval_gate
         self._definitions: dict[str, ToolDefinition] = {}
         for definition in definitions:
             if not definition.name or definition.name in self._definitions:
@@ -61,6 +65,16 @@ class ToolRegistry:
             )
         try:
             arguments = self._validate_arguments(definition, call.arguments)
+            if definition.requires_approval:
+                if self.approval_gate is None:
+                    return ToolResult(
+                        call.id, call.name,
+                        "Approval is required but no approval gate is configured.", True
+                    )
+                if not self.approval_gate.request(call, arguments):
+                    return ToolResult(
+                        call.id, call.name, "Operation was not approved by the user.", True
+                    )
             output = definition.handler(**arguments)
             if not isinstance(output, str):
                 raise TypeError("Tool handler must return text.")
