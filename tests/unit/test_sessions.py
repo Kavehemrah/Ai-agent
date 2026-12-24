@@ -204,7 +204,8 @@ def test_tool_event_redacts_secret_assignments_and_url_query_tokens(tmp_path):
         ToolResult(
             "call-output-secret",
             "read_project_file",
-            "password='hidden' https://example.test/?access_token=hidden-token GEMINI_API_KEY=AIza-hidden-value AWS_SECRET_ACCESS_KEY=aws-hidden-value",
+            "password='hidden' https://example.test/?access_token=hidden-token "
+            "GEMINI_API_KEY=AIza-hidden-value AWS_SECRET_ACCESS_KEY=aws-hidden-value",
         ),
     )
 
