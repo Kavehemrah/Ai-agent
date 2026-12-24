@@ -311,6 +311,7 @@ class MainWindow(QMainWindow):
             return
         self.pending_prompt = prompt
         self.input.clear()
+        self._render_messages((*self.service.history, Message("user", prompt)))
         self.input.setEnabled(False)
         self.send_button.setEnabled(False)
         self.new_chat_button.setEnabled(False)

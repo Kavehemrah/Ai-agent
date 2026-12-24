@@ -86,7 +86,7 @@ class SQLiteSessionRepository:
 
     @staticmethod
     def _now() -> str:
-        return datetime.now(UTC).isoformat(timespec="seconds")
+        return datetime.now(UTC).isoformat()
 
     @staticmethod
     def _session_from_row(row: sqlite3.Row) -> SessionRecord:
