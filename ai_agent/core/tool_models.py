@@ -1,6 +1,6 @@
 """Provider-neutral models for agent tool interactions."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -25,3 +25,15 @@ class ToolTrace:
 
     call: ToolCall
     result: ToolResult
+
+
+@dataclass(frozen=True, slots=True)
+class ModelTurn:
+    """A provider response containing text, tool calls, or both."""
+
+    text: str = ""
+    tool_calls: tuple[ToolCall, ...] = field(default_factory=tuple)
+
+    def __post_init__(self) -> None:
+        if not self.text.strip() and not self.tool_calls:
+            raise ValueError("A model turn must contain text or at least one tool call.")
