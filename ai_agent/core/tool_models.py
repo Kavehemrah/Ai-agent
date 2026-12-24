@@ -3,7 +3,6 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-
 REQUIRE_TOOL_CALL_MARKER = "[PYAGENT_REQUIRE_TOOL_CALL]"
 
 
