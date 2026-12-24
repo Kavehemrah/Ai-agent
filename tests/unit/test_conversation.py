@@ -181,3 +181,36 @@ def test_agent_rejects_tool_loop_when_round_budget_is_exhausted():
     with pytest.raises(AgentError, match="مراحل استفاده از ابزار"):
         service.ask("inspect")
     assert service.history == ()
+
+
+def test_tool_activity_callback_receives_completed_tool_result():
+    from ai_agent.core.tool_models import ToolTrace
+
+    events = []
+    provider = FakeToolProvider([
+        ModelTurn(tool_calls=(ToolCall("call-activity", "read", {"path": "app.py"}),)),
+        ModelTurn(text="تحلیل تمام شد."),
+    ])
+    registry = ToolRegistry([
+        ToolDefinition(
+            "read", "Read project file",
+            {
+                "type": "object",
+                "properties": {"path": {"type": "string"}},
+                "required": ["path"],
+            },
+            lambda path: f"contents: {path}",
+        )
+    ])
+    service = ConversationService(
+        provider,
+        system_instruction="system",
+        tool_registry=registry,
+        tool_event_callback=events.append,
+    )
+
+    assert service.ask("app.py را بخوان") == "تحلیل تمام شد."
+    assert len(events) == 1
+    assert isinstance(events[0], ToolTrace)
+    assert events[0].call.name == "read"
+    assert events[0].result.content == "contents: app.py"
