@@ -67,11 +67,11 @@ class ToolRegistry:
             if len(output) > self.max_result_chars:
                 output = output[: self.max_result_chars] + "\n[نتیجه کوتاه شد]"
             return ToolResult(call.id, call.name, output)
-        except (TypeError, ValueError, OSError) as error:
+        except Exception as error:
             return ToolResult(
                 call.id,
                 call.name,
-                f"Tool execution rejected: {type(error).__name__}: {error}",
+                f"Tool execution failed: {type(error).__name__}: {error}",
                 True,
             )
 
@@ -81,6 +81,8 @@ class ToolRegistry:
     ) -> dict[str, Any]:
         if not isinstance(arguments, dict):
             raise ValueError("Tool arguments must be an object.")
+        if any(not isinstance(key, str) for key in arguments):
+            raise ValueError("Tool argument names must be strings.")
         schema = definition.parameters
         properties = schema.get("properties", {})
         required = schema.get("required", [])
