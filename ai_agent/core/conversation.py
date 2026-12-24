@@ -7,9 +7,36 @@ from time import perf_counter
 from ai_agent.core.errors import AgentError, ConversationCancelled
 from ai_agent.core.models import Message
 from ai_agent.core.retry import RetryPolicy
-from ai_agent.core.tool_models import ToolTrace
+from ai_agent.core.tool_models import REQUIRE_TOOL_CALL_MARKER, ToolTrace
 from ai_agent.providers.base import ModelProvider
 from ai_agent.tools.registry import ToolRegistry
+
+
+def _requires_tool_call(question: str) -> bool:
+    """Recognize explicit file-operation commands that must invoke a tool."""
+    normalized = " ".join(question.casefold().split())
+    commands = (
+        "تغییرات را اعمال کن",
+        "تغییرات رو اعمال کن",
+        "تغییر را اعمال کن",
+        "تغییر رو اعمال کن",
+        "اعمال کن",
+        "ویرایش کن",
+        "ویرایشش کن",
+        "فایل را تغییر بده",
+        "فایل رو تغییر بده",
+        "فایل را اصلاح کن",
+        "فایل رو اصلاح کن",
+        "ذخیره کن",
+        "ایجاد کن",
+        "apply the changes",
+        "apply changes",
+        "edit the file",
+        "modify the file",
+        "write the file",
+        "create the file",
+    )
+    return any(command in normalized for command in commands)
 
 
 class ConversationService:
@@ -70,7 +97,7 @@ class ConversationService:
         if self.cancellation_event.is_set():
             raise ConversationCancelled("Conversation was cancelled.")
 
-    def _ask_with_tools(self, request_messages: list[Message]) -> str:
+    def _ask_with_tools(\n        self, request_messages: list[Message], *, require_tool_call: bool = False\n    ) -> str:
         registry = self.tool_registry
         if registry is None:
             raise AgentError("Tool registry is not configured.")
@@ -106,6 +133,9 @@ class ConversationService:
             "مسیرها باید نسبی به ریشه پروژه باشند و فقط از ابزارهای در دسترس "
             "استفاده کن."
         )
+        if require_tool_call:
+            system_instruction += f"\n{REQUIRE_TOOL_CALL_MARKER}"
+
         for _round in range(self.max_tool_rounds):
             self._check_cancelled()
             turn = self.retry_policy.run(
@@ -118,6 +148,11 @@ class ConversationService:
                 )
             )
             if not turn.tool_calls:
+                if require_tool_call:
+                    raise AgentError(
+                        "درخواست شما نیازمند اجرای ابزار است، اما مدل ابزار را "
+                        "فراخوانی نکرد؛ هیچ تغییری در فایل انجام نشد."
+                    )
                 if not turn.text.strip():
                     raise AgentError("مدل پاسخ متنی یا فراخوانی ابزار برنگرداند.")
                 return turn.text
@@ -152,7 +187,7 @@ class ConversationService:
                 )
             )
         else:
-            answer = self._ask_with_tools(request_messages)
+            answer = self._ask_with_tools(\n                request_messages,\n                require_tool_call=_requires_tool_call(question),\n            )
         if not answer or not answer.strip():
             raise ValueError("Provider returned an empty response.")
         assistant_message = Message(role="assistant", content=answer)
