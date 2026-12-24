@@ -32,8 +32,8 @@ from ai_agent.core.models import Message
 from ai_agent.gui.worker import ChatWorker
 from ai_agent.project import ProjectWorkspace, ProjectWorkspaceError
 from ai_agent.providers.base import ModelProvider
-from ai_agent.tools import create_workspace_registry
 from ai_agent.storage.sessions import SQLiteSessionRepository
+from ai_agent.tools import create_workspace_registry
 
 
 class MainWindow(QMainWindow):
