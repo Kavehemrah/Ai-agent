@@ -5,7 +5,6 @@ from google.genai import types
 
 from config import GEMINI_API_KEY, MODEL_NAME
 
-
 SYSTEM_PROMPT = """
 تو PyAgent هستی؛ یک دستیار هوشمند متخصص برنامه‌نویسی پایتون.
 
