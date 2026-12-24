@@ -1,9 +1,9 @@
 """Bounded project workspace operations."""
 
 from ai_agent.project.workspace import (
+    ProjectMetadata,
     ProjectWorkspace,
     ProjectWorkspaceError,
-    ProjectMetadata,
     SearchMatch,
     SearchResult,
     TreeEntry,
