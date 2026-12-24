@@ -9,7 +9,8 @@ from google.genai import types
 from ai_agent.core.errors import ProviderError
 from ai_agent.core.models import Message
 from ai_agent.core.tool_models import (
-    REQUIRE_TOOL_CALL_MARKER,\n    ModelTurn,\n    ToolCall,\n    ToolTrace,\n)
+    REQUIRE_TOOL_CALL_MARKER,
+    ModelTurn,\n    ToolCall,\n    ToolTrace,\n)
 
 
 class GeminiProvider:
