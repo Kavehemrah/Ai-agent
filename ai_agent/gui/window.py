@@ -32,6 +32,7 @@ from ai_agent.core.models import Message
 from ai_agent.gui.worker import ChatWorker
 from ai_agent.project import ProjectWorkspace, ProjectWorkspaceError
 from ai_agent.providers.base import ModelProvider
+from ai_agent.tools import create_workspace_registry
 from ai_agent.storage.sessions import SQLiteSessionRepository
 
 
@@ -420,6 +421,11 @@ class MainWindow(QMainWindow):
         self.project_button.setEnabled(False)
         self.project_tree.setEnabled(False)
         self.status_label.setText("در حال دریافت پاسخ...")
+        self.service.set_tool_registry(
+            create_workspace_registry(self.workspace)
+            if self.workspace is not None
+            else None
+        )
         self.worker = ChatWorker(self.service, prompt)
         self.worker.succeeded.connect(self._on_response)
         self.worker.failed.connect(self._on_error)
