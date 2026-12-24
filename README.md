@@ -6,9 +6,9 @@ Ai-agent is evolving from a conversational Python assistant into a project-aware
 
 ## Current status
 
-**Milestone:** M2 — Persistent sessions and Persian desktop interface.
+**Milestone:** M2 — Persistent sessions and Persian desktop interface (implementation in progress).
 
-The application provides a provider-neutral conversation service, a Gemini adapter, bounded retries for transient provider failures, SQLite-backed conversation history, a Persian right-to-left PySide6 desktop interface, and an optional CLI. Sessions and completed message pairs survive application restarts.
+The M2 branch adds a provider-neutral conversation service, a Gemini adapter, bounded retries for transient provider failures, SQLite-backed conversation history, a Persian right-to-left PySide6 desktop interface, and an optional CLI. The target is for sessions and completed message pairs to survive application restarts.
 
 The default model is `gemini-2.5-flash`. Override it locally with `GEMINI_MODEL` in `.env`. Gemini free-tier daily quota exhaustion is treated as a non-retryable error; temporary service, network, and rate-limit failures use bounded retries.
 
@@ -22,7 +22,7 @@ No project-inspection tools, file-writing tools, shell execution, or autonomous 
 - Multiline message editor; Ctrl+Enter sends, Enter inserts a new line.
 - Model indicator and request status.
 - Model calls run in a background thread so the window remains responsive.
-- Conversation history is stored locally in `~/.pyagent/sessions.sqlite3` (on Windows, inside the user home directory).
+- Conversation history is stored locally in `~/.pyagent/sessions.sqlite3` (inside the user home directory on Windows).
 
 ## Core principles
 

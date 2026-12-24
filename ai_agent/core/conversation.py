@@ -27,13 +27,17 @@ class ConversationService:
         self.provider = provider
         self.system_instruction = system_instruction
         self.temperature = temperature
-        self.max_history_messages = max_history_messages
+        self.max_history_messages = max_history_messages - (max_history_messages % 2)
         self.retry_policy = retry_policy or RetryPolicy()
         self.cancellation_event = cancellation_event or Event()
         self.persist_turn = persist_turn
-        self._history = list(initial_history)[-max_history_messages:]
+        self._history = list(initial_history)[-self.max_history_messages :]
         if len(self._history) % 2:
             raise ValueError("Initial history must contain complete user/assistant turns.")
+        for index, message in enumerate(self._history):
+            expected_role = "user" if index % 2 == 0 else "assistant"
+            if message.role != expected_role:
+                raise ValueError("Initial history must alternate user and assistant messages.")
 
     @property
     def history(self) -> tuple[Message, ...]:
