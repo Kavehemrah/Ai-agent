@@ -94,7 +94,7 @@ def create_workspace_registry(
 
 def _format_snapshot(workspace: ProjectWorkspace, path: str) -> str:
     content, snapshot_id = workspace.read_snapshot(path)
-    return f"{content}\\n\\n[PYAGENT_SNAPSHOT_ID: {snapshot_id}]"
+    return f"{content}\n\n[PYAGENT_SNAPSHOT_ID: {snapshot_id}]"
 
 
 def _format_search(workspace: ProjectWorkspace, query: str) -> str:
