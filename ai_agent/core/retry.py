@@ -34,8 +34,10 @@ class RetryPolicy:
             except ProviderError as error:
                 if not error.transient or attempt == self.max_attempts - 1:
                     raise
-                exponential = min(self.base_delay * (2**attempt), self.max_delay)
-                delay = min(error.retry_after, self.max_delay) if error.retry_after is not None else exponential
-                delay = min(delay * (0.8 + 0.4 * self.jitter()), self.max_delay)
+                if error.retry_after is not None:
+                    delay = min(max(0.0, error.retry_after), self.max_delay)
+                else:
+                    exponential = min(self.base_delay * (2**attempt), self.max_delay)
+                    delay = min(exponential * (0.8 + 0.4 * self.jitter()), self.max_delay)
                 self.sleep(delay)
         raise RuntimeError("Retry loop exited unexpectedly.")
