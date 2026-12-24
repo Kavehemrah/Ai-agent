@@ -3,6 +3,7 @@
 from ai_agent.project.workspace import (
     ProjectWorkspace,
     ProjectWorkspaceError,
+    ProjectMetadata,
     SearchMatch,
     SearchResult,
     TreeEntry,
@@ -12,6 +13,7 @@ from ai_agent.project.workspace import (
 __all__ = [
     "ProjectWorkspace",
     "ProjectWorkspaceError",
+    "ProjectMetadata",
     "SearchMatch",
     "SearchResult",
     "TreeEntry",
