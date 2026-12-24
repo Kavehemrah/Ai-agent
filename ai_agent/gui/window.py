@@ -10,11 +10,11 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QFont, QTextCursor
 from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
     QFileDialog,
     QFrame,
     QHBoxLayout,
-    QDialog,
-    QDialogButtonBox,
     QLabel,
     QListWidget,
     QListWidgetItem,
@@ -509,6 +509,8 @@ class MainWindow(QMainWindow):
             arguments = json.loads(request.arguments_json)
         except (TypeError, ValueError):
             arguments = {}
+        if not isinstance(arguments, dict):
+            arguments = {}
 
         dialog = QDialog(self)
         dialog.setWindowTitle("تأیید عملیات")
@@ -517,9 +519,8 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(dialog)
 
         if request.tool_name == "write_project_file":
-            action = "ایجاد" if isinstance(arguments, dict) else "تغییر"
-            path = arguments.get("path", "نامشخص") if isinstance(arguments, dict) else "نامشخص"
-            heading = QLabel(f"ایجنت درخواست {action} یا جایگزینی فایل زیر را دارد:")
+            path = arguments.get("path", "نامشخص")
+            heading = QLabel("ایجنت درخواست ایجاد یا جایگزینی فایل زیر را دارد:")
             detail = (
                 f"مسیر فایل: {path}\n\n"
                 "محتوای کامل پیشنهادی (قابل پیمایش):\n"
