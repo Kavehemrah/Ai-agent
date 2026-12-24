@@ -12,7 +12,7 @@ The completed M2 foundation provides a provider-neutral conversation service, a 
 
 The default model is `gemini-2.5-flash`. Override it locally with `GEMINI_MODEL` in `.env`. Gemini free-tier daily quota exhaustion is treated as a non-retryable error; temporary service, network, and rate-limit failures use bounded retries.
 
-M3 now connects the bounded read-only project workspace to the desktop project selector and Gemini function calling. When a project is selected, the model can request three registered tools: list project files, read a project-relative UTF-8 file, and search literal text. The provider-neutral agent loop validates tool names and arguments, limits tool rounds and total calls, bounds returned text, checks cancellation between calls, and persists only the final completed user/assistant turn. Without a selected project, these tools are not exposed. File-writing tools, shell execution, and code execution remain disabled.
+M3 connects the selected project workspace to Gemini function calling. The model can inspect bounded project metadata, list files, read UTF-8 files, and search literal text. It can also propose file creation or editing through approval-gated tools. Existing-file edits use a retained snapshot, a GUI diff preview, stale-file checks, and a byte-exact backup before replacement. The provider-neutral agent loop validates tool names and arguments, limits tool rounds and total calls, bounds returned text, checks cancellation, and persists completed turns and tool activity. Project tools are unavailable until a project is selected. Shell and code execution remain disabled.
 
 ## Interface
 
@@ -28,9 +28,10 @@ M3 now connects the bounded read-only project workspace to the desktop project s
 ## Core principles
 
 - Human approval for every state-changing or host-affecting action.
-- Read-only project tools are explicitly registered and available only for the selected workspace.
+- Project inspection tools are bounded and available only for the selected workspace.
+- Every file creation or modification requires a fresh approval for the exact operation.
 - Tool names, argument types, result sizes, tool rounds, and total calls are bounded.
-- File-writing, deletion, shell, and code-execution tools are not implemented.
+- File creation and editing are implemented with approval, diff preview, and automatic backups; deletion, shell, and code execution are not implemented.
 - Project-root confinement for file operations.
 - No unrestricted shell access.
 - Sandboxed execution is a prerequisite for autonomous test-and-fix workflows.
