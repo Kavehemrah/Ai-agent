@@ -1,7 +1,7 @@
 """Provider-neutral models for agent tool interactions."""
 
-import typing
 from dataclasses import dataclass, field
+from typing import Any
 
 
 REQUIRE_TOOL_CALL_MARKER = "[PYAGENT_REQUIRE_TOOL_CALL]"
@@ -11,7 +11,7 @@ REQUIRE_TOOL_CALL_MARKER = "[PYAGENT_REQUIRE_TOOL_CALL]"
 class ToolCall:
     id: str
     name: str
-    arguments: dict[str, typing.Any]
+    arguments: dict[str, Any]
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,7 +28,7 @@ class ToolTrace:
 
     call: ToolCall
     result: ToolResult
-    provider_state: typing.Any = None
+    provider_state: Any = None
     elapsed_ms: int = 0
 
 
