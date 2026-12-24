@@ -1,4 +1,4 @@
-"""Read-only project workspace inspection."""
+"""Bounded project workspace operations."""
 
 from ai_agent.project.workspace import (
     ProjectWorkspace,
