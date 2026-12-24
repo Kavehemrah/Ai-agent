@@ -112,3 +112,47 @@ def test_tool_event_output_is_bounded(tmp_path):
     event = repository.get_tool_events(session.id)[0]
     assert len(event.result_content) < 4100
     assert event.result_content.endswith("… [truncated]")
+
+
+def test_schema_v1_database_migrates_without_losing_messages(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "legacy.sqlite3"
+    session_id = "legacy-session"
+    with sqlite3.connect(database) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE sessions (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                sequence INTEGER NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE(session_id, sequence)
+            );
+            PRAGMA user_version = 1;
+            """
+        )
+        connection.execute(
+            "INSERT INTO sessions VALUES (?, ?, ?, ?)",
+            (session_id, "قدیمی", "2026-01-01", "2026-01-01"),
+        )
+        connection.execute(
+            "INSERT INTO messages (session_id, sequence, role, content, created_at) "
+            "VALUES (?, 1, 'user', 'پیام قبلی', '2026-01-01')",
+            (session_id,),
+        )
+
+    repository = SQLiteSessionRepository(database)
+
+    assert repository.get_messages(session_id) == (Message("user", "پیام قبلی"),)
+    assert repository.get_tool_events(session_id) == ()
+    with sqlite3.connect(database) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
