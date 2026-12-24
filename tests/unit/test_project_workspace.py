@@ -334,3 +334,40 @@ def test_backup_failure_aborts_replacement(tmp_path, monkeypatch):
         workspace.write_file("app.py", "replacement")
 
     assert target.read_text(encoding="utf-8") == original
+
+
+def test_metadata_detects_python_project_structure_without_reading_files(tmp_path):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='sample'", encoding="utf-8")
+    (tmp_path / "requirements-dev.txt").write_text("pytest", encoding="utf-8")
+    (tmp_path / "main.py").write_text("raise RuntimeError('must not execute')", encoding="utf-8")
+    (tmp_path / "src" / "module.py").write_text("VALUE = 1", encoding="utf-8")
+    (tmp_path / "tests" / "test_module.py").write_text("def test_ok(): pass", encoding="utf-8")
+    (tmp_path / ".env").write_text("SECRET=value", encoding="utf-8")
+
+    metadata = ProjectWorkspace(tmp_path).metadata()
+
+    assert metadata.root_name == tmp_path.name
+    assert metadata.languages == ("Python",)
+    assert metadata.manifests == ("pyproject.toml", "requirements-dev.txt")
+    assert metadata.test_paths == ("tests", "tests/test_module.py")
+    assert metadata.entry_points == ("main.py",)
+    assert metadata.python_file_count == 3
+    assert ".env" not in metadata.manifests
+    assert metadata.truncated is False
+
+
+def test_metadata_reports_multiple_languages_and_bounded_scan(tmp_path):
+    (tmp_path / "app.py").write_text("pass", encoding="utf-8")
+    (tmp_path / "app.ts").write_text("export {}", encoding="utf-8")
+    workspace = ProjectWorkspace(
+        tmp_path,
+        limits=WorkspaceLimits(max_files=2),
+    )
+
+    metadata = workspace.metadata()
+
+    assert metadata.languages == ("Python", "TypeScript")
+    assert metadata.file_count == 2
+    assert metadata.truncated is True
