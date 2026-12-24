@@ -97,7 +97,8 @@ class ConversationService:
         if self.cancellation_event.is_set():
             raise ConversationCancelled("Conversation was cancelled.")
 
-    def _ask_with_tools(\n        self, request_messages: list[Message], *, require_tool_call: bool = False\n    ) -> str:
+    def _ask_with_tools(
+        self, request_messages: list[Message], *, require_tool_call: bool = False\n    ) -> str:
         registry = self.tool_registry
         if registry is None:
             raise AgentError("Tool registry is not configured.")
@@ -187,7 +188,8 @@ class ConversationService:
                 )
             )
         else:
-            answer = self._ask_with_tools(\n                request_messages,\n                require_tool_call=_requires_tool_call(question),\n            )
+            answer = self._ask_with_tools(
+                request_messages,\n                require_tool_call=_requires_tool_call(question),\n            )
         if not answer or not answer.strip():
             raise ValueError("Provider returned an empty response.")
         assistant_message = Message(role="assistant", content=answer)
