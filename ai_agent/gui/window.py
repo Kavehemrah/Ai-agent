@@ -446,7 +446,14 @@ class MainWindow(QMainWindow):
             if self.workspace is not None
             else None
         )
-        self.worker = ChatWorker(self.service, prompt)
+        session_id = self.current_session_id
+        self.worker = ChatWorker(
+            self.service,
+            prompt,
+            tool_event_callback=(
+                lambda trace: self.repository.append_tool_event(session_id, trace)
+            ),
+        )
         self.activity_list.clear()
         self.activity_panel.setVisible(False)
         self.worker.tool_activity.connect(self._on_tool_activity)
