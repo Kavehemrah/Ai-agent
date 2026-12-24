@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import uuid
 from collections.abc import Iterator
@@ -18,6 +19,44 @@ _SCHEMA_VERSION = 2
 _DEFAULT_TITLE = "گفتگوی جدید"
 _MAX_STORED_RESULT_CHARS = 4000
 _MAX_STORED_ARGUMENTS_CHARS = 4000
+_REDACTED = "[REDACTED]"
+_SECRET_KEY_PATTERN = re.compile(
+    r"(?:api[_-]?key|password|passwd|secret|access[_-]?token|refresh[_-]?token|"
+    r"authorization|client[_-]?secret|private[_-]?key)",
+    re.IGNORECASE,
+)
+_SECRET_ASSIGNMENT_PATTERN = re.compile(
+    r"""(?i)\\b(password|passwd|secret|access[_-]?token|refresh[_-]?token|"""
+    r"""api[_-]?key|authorization|client[_-]?secret|private[_-]?key)"""
+    r"""(\\s*[:=]\\s*)(?:"[^"]*"|'[^']*'|[^\\s,;]+)"""
+)
+_BEARER_PATTERN = re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/-]+=*")
+_URL_SECRET_PATTERN = re.compile(
+    r"(?i)([?&](?:token|access_token|refresh_token|api_key|key|secret)=)[^&\\s]+"
+)
+
+
+def _redact_text(value: str) -> str:
+    value = _SECRET_ASSIGNMENT_PATTERN.sub(
+        lambda match: f"{match.group(1)}{match.group(2)}{_REDACTED}", value
+    )
+    value = _BEARER_PATTERN.sub(f"Bearer {_REDACTED}", value)
+    return _URL_SECRET_PATTERN.sub(
+        lambda match: f"{match.group(1)}{_REDACTED}", value
+    )
+
+
+def _redact_value(value, key: str | None = None):
+    if key is not None and _SECRET_KEY_PATTERN.search(key):
+        return _REDACTED
+    if isinstance(value, dict):
+        return {str(item_key): _redact_value(item, str(item_key))
+                for item_key, item in value.items()}
+    if isinstance(value, list):
+        return [_redact_value(item) for item in value]
+    if isinstance(value, str):
+        return _redact_text(value)
+    return value
 
 
 @dataclass(frozen=True, slots=True)
@@ -236,13 +275,15 @@ class SQLiteSessionRepository:
 
     def append_tool_event(self, session_id: str, trace: ToolTrace) -> None:
         """Persist bounded tool metadata and output; never persist provider internals."""
+        safe_arguments = _redact_value(trace.call.arguments)
         arguments = json.dumps(
-            trace.call.arguments, ensure_ascii=False, sort_keys=True, default=str
+            safe_arguments, ensure_ascii=False, sort_keys=True, default=str
         )
         if len(arguments) > _MAX_STORED_ARGUMENTS_CHARS:
             arguments = arguments[:_MAX_STORED_ARGUMENTS_CHARS] + "…"
-        result = trace.result.content[:_MAX_STORED_RESULT_CHARS]
-        if len(trace.result.content) > _MAX_STORED_RESULT_CHARS:
+        safe_result = _redact_text(trace.result.content)
+        result = safe_result[:_MAX_STORED_RESULT_CHARS]
+        if len(safe_result) > _MAX_STORED_RESULT_CHARS:
             result += "… [truncated]"
         with self._connection() as connection:
             connection.execute(
