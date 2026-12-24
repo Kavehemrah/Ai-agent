@@ -9,7 +9,15 @@ from typing import Any
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QDialogButtonBox,
+    QMessageBox,
+    QTextEdit,
+)
+
+import pytest
 
 from ai_agent.core.tool_models import ModelTurn, ToolCall
 from ai_agent.gui import window as window_module
@@ -126,3 +134,97 @@ def test_gui_approval_bridge_allows_and_denies_safe_tool(
         assert window.service.history[-1].content == "Approval flow test completed."
         window.close()
         monkeypatch.setattr(QMessageBox, "exec", original_exec)
+
+
+
+class _FakeWriteProvider:
+    def __init__(self, path: str, proposed_content: str) -> None:
+        self.turn = 0
+        self.path = path
+        self.proposed_content = proposed_content
+
+    def generate(self, *args: Any, **kwargs: Any) -> str:
+        raise AssertionError("The tool-capable provider method should be used.")
+
+    def generate_turn(self, *args: Any, **kwargs: Any) -> ModelTurn:
+        self.turn += 1
+        if self.turn == 1:
+            return ModelTurn(
+                tool_calls=(
+                    ToolCall(
+                        id="write-file-approval-call",
+                        name="write_project_file",
+                        arguments={
+                            "path": self.path,
+                            "content": self.proposed_content,
+                        },
+                    ),
+                )
+            )
+        return ModelTurn(text="File write approval flow completed.")
+
+
+@pytest.mark.parametrize("approved", [True, False])
+def test_gui_file_write_requires_visible_exact_approval(
+    tmp_path, monkeypatch, approved
+):
+    app = QApplication.instance() or QApplication([])
+    target = tmp_path / "module.py"
+    original_content = "print('original')"
+    target.write_text(original_content, encoding="utf-8")
+    proposed_content = (
+        "def generated_value():\n"
+        "    return '" + ("approved-content-" * 80) + "'\n"
+    )
+    provider = _FakeWriteProvider("module.py", proposed_content)
+    repository = SQLiteSessionRepository(
+        tmp_path / f"write-session-{approved}.sqlite3"
+    )
+    window = MainWindow(
+        provider,
+        repository,
+        system_instruction="Test",
+        model_name="fake",
+    )
+    window.workspace = ProjectWorkspace(tmp_path)
+    window.input.setPlainText("Create or update module.py.")
+    original_exec = QDialog.exec
+
+    def automated_dialog(dialog):
+        assert dialog.windowTitle() == "تأیید عملیات"
+        details = dialog.findChild(QTextEdit, "approvalDetails")
+        assert details is not None
+        displayed = details.toPlainText()
+        assert "مسیر فایل: module.py" in displayed
+        assert proposed_content in displayed
+        buttons = dialog.findChild(QDialogButtonBox)
+        assert buttons is not None
+        assert buttons.button(QDialogButtonBox.StandardButton.No).isDefault()
+
+        def choose_button():
+            button = (
+                QDialogButtonBox.StandardButton.Yes
+                if approved
+                else QDialogButtonBox.StandardButton.No
+            )
+            buttons.button(button).click()
+
+        QTimer.singleShot(0, choose_button)
+        return original_exec(dialog)
+
+    monkeypatch.setattr(QDialog, "exec", automated_dialog)
+    window._send_message()
+
+    deadline = time.monotonic() + 10
+    while window.worker is not None and window.worker.isRunning():
+        app.processEvents()
+        if time.monotonic() > deadline:
+            raise TimeoutError("GUI file-write approval flow did not finish.")
+        time.sleep(0.005)
+    app.processEvents()
+
+    expected_content = proposed_content if approved else original_content
+    assert target.read_text(encoding="utf-8") == expected_content
+    assert window.service is not None
+    assert window.service.history[-1].content == "File write approval flow completed."
+    window.close()
