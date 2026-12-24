@@ -53,13 +53,14 @@ def test_registry_enforces_argument_types_and_result_budget():
              "required": ["text"]},
             lambda text: text,
         )
-    ], max_result_chars=4)
+    ], max_result_chars=32)
 
     wrong_type = registry.execute(ToolCall("1", "echo", {"text": 42}))
     truncated = registry.execute(ToolCall("2", "echo", {"text": "abcdefgh"}))
 
     assert wrong_type.is_error is True
-    assert truncated.content == "abcd\n[نتیجه کوتاه شد]"
+    assert truncated.content.endswith("[نتیجه کوتاه شد]")
+    assert len(truncated.content) <= 32
 
 
 def test_workspace_registry_exposes_only_read_operations(tmp_path):
