@@ -26,6 +26,7 @@ class ToolTrace:
     call: ToolCall
     result: ToolResult
     provider_state: Any = None
+    elapsed_ms: int = 0
 
 
 @dataclass(frozen=True, slots=True)
