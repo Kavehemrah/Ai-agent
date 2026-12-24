@@ -30,7 +30,7 @@ def create_workspace_registry(
                 "properties": {"path": {"type": "string"}},
                 "required": ["path"],
             },
-            handler=workspace.read_file,
+            handler=lambda path: _format_snapshot(workspace, path),
         ),
         ToolDefinition(
             name="search_project_text",
@@ -50,19 +50,20 @@ def create_workspace_registry(
                 "Do not ask for a separate chat confirmation; the GUI "
                 "displays the unified diff and requests explicit approval "
                 "before applying the edit. "
-                "Use the exact original content returned by read_project_file."
+                "Pass the snapshot_id returned by read_project_file; never "
+                "reconstruct or resend the original file content."
             ),
             parameters={
                 "type": "object",
                 "properties": {
                     "path": {"type": "string"},
-                    "original_content": {"type": "string"},
+                    "snapshot_id": {"type": "string"},
                     "content": {"type": "string"},
                 },
-                "required": ["path", "original_content", "content"],
+                "required": ["path", "snapshot_id", "content"],
             },
-            handler=lambda path, original_content, content: workspace.edit_file(
-                path, original_content, content
+            handler=lambda path, snapshot_id, content: workspace.edit_file(
+                path, snapshot_id, content
             ),
             requires_approval=True,
         ),
@@ -89,6 +90,11 @@ def create_workspace_registry(
         max_result_chars=max_result_chars,
         approval_gate=approval_gate,
     )
+
+
+def _format_snapshot(workspace: ProjectWorkspace, path: str) -> str:
+    content, snapshot_id = workspace.read_snapshot(path)
+    return f"{content}\\n\\n[PYAGENT_SNAPSHOT_ID: {snapshot_id}]"
 
 
 def _format_search(workspace: ProjectWorkspace, query: str) -> str:
