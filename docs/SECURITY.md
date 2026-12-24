@@ -69,3 +69,17 @@ diff before asking for approval. The operation is rejected if the current file
 content no longer matches the supplied original snapshot. The replacement uses
 the workspace's bounded atomic-write path and remains subject to the same path,
 file-type, symlink, hard-link, and size restrictions as ordinary file writes.
+
+
+## Snapshot-based edits and backups
+
+- Reading a file for a later edit retains its bounded original text in the workspace and
+  returns an opaque, path-bound snapshot token. The model passes the token, not a rebuilt
+  copy of the original text, to the edit tool.
+- The GUI constructs the unified diff from the retained snapshot. The workspace verifies
+  that the on-disk file still matches that snapshot before replacing it.
+- Before replacing an existing file, the workspace saves its exact original bytes in a
+  `.pyagent-backups` directory beside the target. Backup creation is mandatory; if it
+  fails, the replacement is aborted.
+- New-file creation does not create a backup. Backup folders are excluded from project
+  browsing, search, and direct file access.
