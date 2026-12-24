@@ -8,7 +8,7 @@ Ai-agent is evolving from a conversational Python assistant into a project-aware
 
 **Milestone:** M3 — Read-only project workspace and tool-calling loop (implementation in progress).
 
-The completed M2 foundation provides a provider-neutral conversation service, a Gemini adapter, bounded retries for transient provider failures, SQLite-backed conversation history, a Persian right-to-left PySide6 desktop interface, and an optional CLI. Sessions and completed message pairs survive application restarts.
+The completed M2 foundation provides a provider-neutral conversation service, a Gemini adapter, bounded retries for transient provider failures, SQLite-backed conversation history, a Persian right-to-left PySide6 desktop interface, and an optional CLI. Sessions and completed message pairs survive application restarts. Tool calls are also recorded per session in SQLite, including the tool name, bounded arguments and output, success/error state, execution duration, and timestamp. Tool activity is restored when an earlier conversation is reopened. The database schema is migrated from version 1 to version 2 without deleting existing conversations. Tool arguments and results are stored locally; result text is capped at 4,000 characters per event.
 
 The default model is `gemini-2.5-flash`. Override it locally with `GEMINI_MODEL` in `.env`. Gemini free-tier daily quota exhaustion is treated as a non-retryable error; temporary service, network, and rate-limit failures use bounded retries.
 
@@ -21,6 +21,7 @@ M3 now connects the bounded read-only project workspace to the desktop project s
 - Chat transcript with distinct user and assistant messages.
 - Multiline message editor; Ctrl+Enter sends, Enter inserts a new line.
 - Model indicator and request status.
+- Live tool activity panel, with persisted tool history restored when a conversation is reopened.
 - Model calls run in a background thread so the window remains responsive.
 - Conversation history is stored locally in `~/.pyagent/sessions.sqlite3` (inside the user home directory on Windows).
 
