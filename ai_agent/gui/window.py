@@ -294,8 +294,8 @@ class MainWindow(QMainWindow):
             return
         suffix = Path(path).suffix.lstrip(".") or "text"
         context = (
-            f"\\n\\nلطفاً فایل زیر از پروژه را بررسی کن: {path}\\n"
-            f"```{suffix}\\n{content}\\n```\\n"
+            f"\n\nلطفاً فایل زیر از پروژه را بررسی کن: {path}\n"
+            f"```{suffix}\n{content}\n```\n"
         )
         self.input.insertPlainText(context)
         self.input.setFocus()
