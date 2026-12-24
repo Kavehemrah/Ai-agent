@@ -30,9 +30,10 @@ from PySide6.QtWidgets import (
 
 from ai_agent.core.conversation import ConversationService
 from ai_agent.core.models import Message
-from ai_agent.gui.worker import ChatWorker
+from ai_agent.gui.worker import ApprovalPrompt, ChatWorker
 from ai_agent.project import ProjectWorkspace, ProjectWorkspaceError
 from ai_agent.providers.base import ModelProvider
+from ai_agent.security import ApprovalGate
 from ai_agent.storage.sessions import SQLiteSessionRepository
 from ai_agent.tools import create_workspace_registry
 
@@ -452,11 +453,6 @@ class MainWindow(QMainWindow):
         self.project_button.setEnabled(False)
         self.project_tree.setEnabled(False)
         self.status_label.setText("در حال دریافت پاسخ...")
-        self.service.set_tool_registry(
-            create_workspace_registry(self.workspace)
-            if self.workspace is not None
-            else None
-        )
         session_id = self.current_session_id
         self.worker = ChatWorker(
             self.service,
@@ -465,9 +461,18 @@ class MainWindow(QMainWindow):
                 lambda trace: self.repository.append_tool_event(session_id, trace)
             ),
         )
+        self.service.set_tool_registry(
+            create_workspace_registry(
+                self.workspace,
+                approval_gate=ApprovalGate(self.worker.request_approval),
+            )
+            if self.workspace is not None
+            else None
+        )
         self.activity_list.clear()
         self.activity_panel.setVisible(False)
         self.worker.tool_activity.connect(self._on_tool_activity)
+        self.worker.approval_requested.connect(self._on_approval_requested)
         self.worker.succeeded.connect(self._on_response)
         self.worker.failed.connect(self._on_error)
         self.worker.finished.connect(self._on_worker_finished)
@@ -494,6 +499,28 @@ class MainWindow(QMainWindow):
         )
         self.activity_list.addItem(item)
         self.activity_list.scrollToBottom()
+
+    def _on_approval_requested(self, prompt: ApprovalPrompt) -> None:
+        """Show the exact validated operation details and fail closed by default."""
+        request = prompt.request
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle("تأیید عملیات")
+        dialog.setIcon(QMessageBox.Icon.Question)
+        dialog.setText("ایجنت درخواست اجرای یک عملیات محافظت‌شده را دارد.")
+        dialog.setInformativeText(
+            f"ابزار: {request.tool_name}\nشناسه درخواست: {request.request_id}"
+        )
+        dialog.setDetailedText(
+            "آرگومان‌های دقیق و اعتبارسنجی‌شده:\n"
+            + request.arguments_json
+        )
+        dialog.setStandardButtons(
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        dialog.setDefaultButton(QMessageBox.StandardButton.No)
+        dialog.setEscapeButton(QMessageBox.StandardButton.No)
+        decision = dialog.exec() == QMessageBox.StandardButton.Yes
+        prompt.resolve(decision)
 
     def _on_tool_activity(self, trace) -> None:
         arguments = json.dumps(
