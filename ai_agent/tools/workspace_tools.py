@@ -1,6 +1,7 @@
 """Read-only tools backed by the bounded project workspace."""
 
 from ai_agent.project import ProjectWorkspace
+from ai_agent.security.approvals import ApprovalGate
 from ai_agent.tools.registry import ToolDefinition, ToolRegistry
 
 
@@ -8,6 +9,7 @@ def create_workspace_registry(
     workspace: ProjectWorkspace,
     *,
     max_result_chars: int = 12_000,
+    approval_gate: ApprovalGate | None = None,
 ) -> ToolRegistry:
     """Build the exact tool set available for one selected project."""
     definitions = [
@@ -41,7 +43,11 @@ def create_workspace_registry(
             handler=lambda query: _format_search(workspace, query),
         ),
     ]
-    return ToolRegistry(definitions, max_result_chars=max_result_chars)
+    return ToolRegistry(
+        definitions,
+        max_result_chars=max_result_chars,
+        approval_gate=approval_gate,
+    )
 
 
 def _format_search(workspace: ProjectWorkspace, query: str) -> str:
