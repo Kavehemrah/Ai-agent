@@ -1,7 +1,7 @@
 """Provider-neutral models for agent tool interactions."""
 
-from dataclasses import dataclass, field
 import typing
+from dataclasses import dataclass, field
 
 
 REQUIRE_TOOL_CALL_MARKER = "[PYAGENT_REQUIRE_TOOL_CALL]"
