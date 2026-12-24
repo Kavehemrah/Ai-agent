@@ -134,22 +134,39 @@ class ConversationService:
             "مسیرها باید نسبی به ریشه پروژه باشند و فقط از ابزارهای در دسترس "
             "استفاده کن."
         )
-        if require_tool_call:
-            system_instruction += f"\n{REQUIRE_TOOL_CALL_MARKER}"
+        mutation_attempted = False
+        mutating_tools = {"edit_project_file", "write_project_file"}
+        read_only_tools = {
+            "list_project_files",
+            "read_project_file",
+            "search_project_text",
+        }
 
         for _round in range(self.max_tool_rounds):
             self._check_cancelled()
+            must_call_tool = require_tool_call and not mutation_attempted
+            turn_instruction = (
+                f"{system_instruction}\n{REQUIRE_TOOL_CALL_MARKER}"
+                if must_call_tool
+                else system_instruction
+            )
+            declarations = registry.provider_declarations()
+            if must_call_tool and total_calls == 0:
+                declarations = [
+                    item for item in declarations
+                    if item["name"] in read_only_tools
+                ]
             turn = self.retry_policy.run(
                 lambda: generate_turn(
                     request_messages,
-                    system_instruction=system_instruction,
+                    system_instruction=turn_instruction,
                     temperature=self.temperature,
-                    tool_declarations=registry.provider_declarations(),
+                    tool_declarations=declarations,
                     tool_trace=tuple(trace),
                 )
             )
             if not turn.tool_calls:
-                if require_tool_call:
+                if must_call_tool:
                     raise AgentError(
                         "درخواست شما نیازمند اجرای ابزار است، اما مدل ابزار را "
                         "فراخوانی نکرد؛ هیچ تغییری در فایل انجام نشد."
@@ -161,6 +178,8 @@ class ConversationService:
             for call in turn.tool_calls:
                 self._check_cancelled()
                 total_calls += 1
+                if call.name in mutating_tools:
+                    mutation_attempted = True
                 if total_calls > self.max_tool_calls:
                     raise AgentError("حداکثر تعداد فراخوانی ابزار در این پیام تمام شد.")
                 started_at = perf_counter()
