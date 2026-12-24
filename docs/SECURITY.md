@@ -6,6 +6,8 @@ This document defines the minimum security rules for the initial implementation.
 
 - Never commit `.env`, API keys, passwords, private keys, or credential files.
 - Keep secrets out of logs, prompts, tool results, session history, and project memory.
+- Persisted tool arguments and results are redacted for common credential keys, bearer tokens,
+  and secret URL query parameters; redaction is defense in depth, not permission to expose secrets.
 - Use `.env.example` only for placeholder variable names and non-secret examples.
 
 ## Project boundary
@@ -23,6 +25,8 @@ This document defines the minimum security rules for the initial implementation.
 ## Tool authority
 
 - Read-only tools must have bounded file counts, file sizes, result counts, and output bytes.
+- Exclude virtual environments, caches, build outputs, package metadata (`*.egg-info`),
+  and common generated directories from project scans.
 - File writes, deletion, dependency installation, and command execution require explicit approval.
 - Approval applies only to the exact operation and arguments shown to the user.
 - Arbitrary shell access is disabled.
