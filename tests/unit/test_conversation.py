@@ -1,6 +1,8 @@
 from ai_agent.core.conversation import ConversationService
 from ai_agent.core.errors import ConversationCancelled, ProviderError
 from ai_agent.core.models import Message
+from ai_agent.core.tool_models import ModelTurn, ToolCall
+from ai_agent.tools import ToolDefinition, ToolRegistry
 
 
 class FakeProvider:
@@ -110,3 +112,75 @@ def test_turn_is_persisted_only_after_a_successful_response():
     assert saved_turns == [
         (Message("user", "پرسش"), Message("assistant", "پاسخ موفق"))
     ]
+
+
+class FakeToolProvider:
+    def __init__(self, turns):
+        self.turns = list(turns)
+        self.calls = []
+
+    def generate(self, messages, *, system_instruction, temperature):
+        raise AssertionError("Tool-enabled requests must use generate_turn.")
+
+    def generate_turn(
+        self, messages, *, system_instruction, temperature,
+        tool_declarations, tool_trace
+    ):
+        self.calls.append((list(messages), list(tool_declarations), list(tool_trace)))
+        return self.turns.pop(0)
+
+
+def test_agent_executes_tool_then_returns_final_answer_and_persists_once():
+    provider = FakeToolProvider([
+        ModelTurn(tool_calls=(ToolCall("call-1", "read", {"path": "app.py"}),)),
+        ModelTurn(text="فایل برنامه یک اسکریپت پایتون است."),
+    ])
+    saved = []
+    registry = ToolRegistry([
+        ToolDefinition(
+            "read", "Read project file",
+            {"type": "object", "properties": {"path": {"type": "string"}},
+             "required": ["path"]},
+            lambda path: f"content of {path}",
+        )
+    ])
+    service = ConversationService(
+        provider, system_instruction="system", tool_registry=registry,
+        persist_turn=lambda user, assistant: saved.append((user, assistant)),
+    )
+
+    answer = service.ask("فایل app.py را بررسی کن")
+
+    assert answer == "فایل برنامه یک اسکریپت پایتون است."
+    assert provider.calls[1][2][0].result.content == "content of app.py"
+    assert saved == [
+        (Message("user", "فایل app.py را بررسی کن"),
+         Message("assistant", "فایل برنامه یک اسکریپت پایتون است."))
+    ]
+    assert service.history == saved[0]
+
+
+def test_agent_rejects_tool_loop_when_round_budget_is_exhausted():
+    provider = FakeToolProvider([
+        ModelTurn(tool_calls=(ToolCall("1", "read", {"path": "a.py"}),)),
+        ModelTurn(tool_calls=(ToolCall("2", "read", {"path": "b.py"}),)),
+    ])
+    registry = ToolRegistry([
+        ToolDefinition(
+            "read", "Read",
+            {"type": "object", "properties": {"path": {"type": "string"}},
+             "required": ["path"]},
+            lambda path: path,
+        )
+    ])
+    service = ConversationService(
+        provider, system_instruction="system", tool_registry=registry,
+        max_tool_rounds=2,
+    )
+
+    import pytest
+    from ai_agent.core.errors import AgentError
+
+    with pytest.raises(AgentError, match="مراحل استفاده از ابزار"):
+        service.ask("inspect")
+    assert service.history == ()
