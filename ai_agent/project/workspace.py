@@ -330,8 +330,14 @@ class ProjectWorkspace:
             return False
         return bool(attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
 
-    def write_file(self, path: str | Path, content: str) -> str:
-        """Atomically create or replace a bounded UTF-8 text file inside the workspace."""
+    def write_file(
+        self,
+        path: str | Path,
+        content: str,
+        *,
+        expected_current_content: str | None = None,
+    ) -> str:
+        """Atomically write text, optionally refusing to replace a stale snapshot."""
         if not isinstance(content, str):
             raise ProjectWorkspaceError("File content must be text.")
         encoded = content.encode("utf-8")
@@ -371,6 +377,19 @@ class ProjectWorkspace:
             ):
                 raise ProjectWorkspaceError("Target file changed during the write operation.")
 
+            if expected_current_content is not None:
+                try:
+                    current_bytes = target.read_bytes()
+                    current_text = current_bytes.decode("utf-8-sig")
+                except (OSError, UnicodeDecodeError) as error:
+                    raise ProjectWorkspaceError(
+                        "Unable to verify the original file before applying the edit."
+                    ) from error
+                current_text = current_text.replace("\r\n", "\n").replace("\r", "\n")
+                if current_text != expected_current_content:
+                    raise ProjectWorkspaceError(
+                        "File changed since it was read; edit was not applied."
+                    )
             if existing_stat is not None:
                 os.chmod(temporary_path, stat.S_IMODE(existing_stat.st_mode))
             os.replace(temporary_path, target)
@@ -391,6 +410,22 @@ class ProjectWorkspace:
         return (
             f"File {action}: {Path(path).as_posix()} "
             f"({len(encoded)} bytes, SHA-256: {digest})."
+        )
+
+    def edit_file(
+        self, path: str | Path, original_content: str, new_content: str
+    ) -> str:
+        """Apply an approved full-text edit only if the original snapshot is current."""
+        if not isinstance(original_content, str):
+            raise ProjectWorkspaceError("Original file snapshot must be text.")
+        if not isinstance(new_content, str):
+            raise ProjectWorkspaceError("Replacement file content must be text.")
+        if original_content == new_content:
+            raise ProjectWorkspaceError("The proposed edit does not change the file.")
+        return self.write_file(
+            path,
+            new_content,
+            expected_current_content=original_content,
         )
 
     def search_text(self, query: str) -> SearchResult:
