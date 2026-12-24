@@ -1,4 +1,4 @@
-"""Bounded, read-only inspection of a user-selected project directory."""
+"""Bounded and approval-aware file operations in a selected project."""
 
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ class SearchResult:
 
 
 class ProjectWorkspace:
-    """A project root with strict path confinement and bounded read operations."""
+    """A project root with strict path confinement and bounded file operations."""
 
     EXCLUDED_DIRS = frozenset({
         ".git", ".hg", ".svn", ".venv", "venv", "env", "__pycache__",
