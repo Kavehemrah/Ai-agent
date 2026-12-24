@@ -1,3 +1,5 @@
+import pytest
+
 from ai_agent.core.conversation import ConversationService
 from ai_agent.core.errors import ConversationCancelled, ProviderError
 from ai_agent.core.models import Message
@@ -75,8 +77,6 @@ def test_cancelled_conversation_does_not_call_provider():
 
 
 def test_empty_message_is_rejected():
-    import pytest
-
     with pytest.raises(ValueError):
         Message("user", "  ")
 
@@ -178,7 +178,6 @@ def test_agent_rejects_tool_loop_when_round_budget_is_exhausted():
         max_tool_rounds=2,
     )
 
-    import pytest
     from ai_agent.core.errors import AgentError
 
     with pytest.raises(AgentError, match="مراحل استفاده از ابزار"):
