@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from threading import Event
+from time import perf_counter
 
 from ai_agent.core.errors import AgentError, ConversationCancelled
 from ai_agent.core.models import Message
@@ -107,8 +108,12 @@ class ConversationService:
                 total_calls += 1
                 if total_calls > self.max_tool_calls:
                     raise AgentError("حداکثر تعداد فراخوانی ابزار در این پیام تمام شد.")
+                started_at = perf_counter()
                 result = registry.execute(call)
-                tool_trace = ToolTrace(call, result, turn.provider_state)
+                elapsed_ms = round((perf_counter() - started_at) * 1000)
+                tool_trace = ToolTrace(
+                    call, result, turn.provider_state, elapsed_ms
+                )
                 trace.append(tool_trace)
                 if self.tool_event_callback is not None:
                     self.tool_event_callback(tool_trace)
