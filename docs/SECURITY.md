@@ -63,11 +63,11 @@ This document defines the minimum security rules for the initial implementation.
 
 ## Approval-gated project file edits
 
-The `edit_project_file` tool accepts a project-relative path, the exact original
-UTF-8 text snapshot, and the proposed replacement text. The GUI renders a unified
-diff before asking for approval. The operation is rejected if the current file
-content no longer matches the supplied original snapshot. The replacement uses
-the workspace's bounded atomic-write path and remains subject to the same path,
+The `edit_project_file` tool accepts a project-relative path, a retained snapshot
+token, and the proposed replacement text. The GUI renders a unified diff from the
+server-retained original before asking for approval. The operation is rejected if
+the current file content no longer matches that snapshot. The replacement uses the
+workspace's bounded atomic-write path and remains subject to the same path,
 file-type, symlink, hard-link, and size restrictions as ordinary file writes.
 
 
