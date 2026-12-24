@@ -21,18 +21,20 @@ class ToolResult:
 
 @dataclass(frozen=True, slots=True)
 class ToolTrace:
-    """One model-requested tool call and the result returned to the model."""
+    """One model-requested tool call, its result, and opaque provider state."""
 
     call: ToolCall
     result: ToolResult
+    provider_state: Any = None
 
 
 @dataclass(frozen=True, slots=True)
 class ModelTurn:
-    """A provider response containing text, tool calls, or both."""
+    """A provider response containing text, tool calls, and opaque continuation state."""
 
     text: str = ""
     tool_calls: tuple[ToolCall, ...] = field(default_factory=tuple)
+    provider_state: Any = None
 
     def __post_init__(self) -> None:
         if not self.text.strip() and not self.tool_calls:
