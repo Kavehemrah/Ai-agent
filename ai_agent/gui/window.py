@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 import re
 from pathlib import Path
 
@@ -379,6 +380,16 @@ class MainWindow(QMainWindow):
         )
         self.chat_title.setText(session.title if session else "گفتگوی جدید")
         self._render_messages(self.service.history)
+        self.activity_list.clear()
+        for event in self.repository.get_tool_events(session_id):
+            self._add_activity_item(
+                tool_name=event.tool_name,
+                arguments=event.arguments_json,
+                result_content=event.result_content,
+                is_error=event.is_error,
+                elapsed_ms=event.elapsed_ms,
+            )
+        self.activity_panel.setVisible(self.activity_list.count() > 0)
         if refresh:
             self._refresh_sessions(select_id=session_id)
         self.status_label.setText("آماده پاسخ‌گویی")
@@ -462,23 +473,42 @@ class MainWindow(QMainWindow):
         self.worker.finished.connect(self._on_worker_finished)
         self.worker.start()
 
-    def _on_tool_activity(self, trace) -> None:
-        call = trace.call
-        result = trace.result
-        state = "خطا" if result.is_error else "موفق"
-        arguments = ", ".join(
-            f"{key}={value!r}" for key, value in call.arguments.items()
+    def _add_activity_item(
+        self,
+        *,
+        tool_name: str,
+        arguments: str,
+        result_content: str,
+        is_error: bool,
+        elapsed_ms: int,
+    ) -> None:
+        state = "خطا" if is_error else "موفق"
+        item = QListWidgetItem(
+            f"{state}  {tool_name}({arguments}) — {elapsed_ms} ms"
         )
-        item = QListWidgetItem(f"{state}  {call.name}({arguments})")
         item.setToolTip(
-            f"ابزار: {call.name}\n"
-            f"ورودی‌ها: {arguments}\n"
-            f"نتیجه:\n{result.content[:4000]}"
+            f"ابزار: {tool_name}\\n"
+            f"ورودی‌ها: {arguments}\\n"
+            f"مدت اجرا: {elapsed_ms} ms\\n"
+            f"نتیجه:\\n{result_content[:4000]}"
         )
         self.activity_list.addItem(item)
         self.activity_list.scrollToBottom()
+
+    def _on_tool_activity(self, trace) -> None:
+        arguments = json.dumps(
+            trace.call.arguments, ensure_ascii=False, sort_keys=True, default=str
+        )
+        self._add_activity_item(
+            tool_name=trace.call.name,
+            arguments=arguments,
+            result_content=trace.result.content,
+            is_error=trace.result.is_error,
+            elapsed_ms=trace.elapsed_ms,
+        )
         self.activity_panel.setVisible(True)
-        self.status_label.setText(f"اجرای ابزار: {call.name} — {state}")
+        state = "خطا" if trace.result.is_error else "موفق"
+        self.status_label.setText(f"اجرای ابزار: {trace.call.name} — {state}")
 
     def _on_response(self, answer: str) -> None:
         if self.service is not None:
