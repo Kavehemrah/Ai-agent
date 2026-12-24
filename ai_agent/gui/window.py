@@ -518,6 +518,7 @@ class MainWindow(QMainWindow):
         dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         dialog.resize(760, 620)
         layout = QVBoxLayout(dialog)
+        approval_blocked = False
 
         if request.tool_name == "edit_project_file":
             path = str(arguments.get("path", "نامشخص"))
@@ -531,6 +532,7 @@ class MainWindow(QMainWindow):
             except ProjectWorkspaceError as error:
                 original = ""
                 snapshot_error = str(error)
+                approval_blocked = True
             diff_lines = difflib.unified_diff(
                 original.splitlines(),
                 proposed.splitlines(),
@@ -580,6 +582,7 @@ class MainWindow(QMainWindow):
         approve_button = buttons.button(QDialogButtonBox.StandardButton.Yes)
         deny_button = buttons.button(QDialogButtonBox.StandardButton.No)
         approve_button.setText("تأیید و اجرا")
+        approve_button.setEnabled(not approval_blocked)
         deny_button.setText("رد درخواست")
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
