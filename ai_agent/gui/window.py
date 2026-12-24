@@ -487,10 +487,10 @@ class MainWindow(QMainWindow):
             f"{state}  {tool_name}({arguments}) — {elapsed_ms} ms"
         )
         item.setToolTip(
-            f"ابزار: {tool_name}\\n"
-            f"ورودی‌ها: {arguments}\\n"
-            f"مدت اجرا: {elapsed_ms} ms\\n"
-            f"نتیجه:\\n{result_content[:4000]}"
+            f"ابزار: {tool_name}\n"
+            f"ورودی‌ها: {arguments}\n"
+            f"مدت اجرا: {elapsed_ms} ms\n"
+            f"نتیجه:\n{result_content[:4000]}"
         )
         self.activity_list.addItem(item)
         self.activity_list.scrollToBottom()
