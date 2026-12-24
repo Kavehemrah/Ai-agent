@@ -26,7 +26,7 @@ _SECRET_KEY_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _SECRET_ASSIGNMENT_PATTERN = re.compile(
-    r"""(?i)\b(password|passwd|secret|token|access[_-]?token|refresh[_-]?token|"""
+    r"""(?i)(?:\b|_)(password|passwd|secret|token|access[_-]?token|refresh[_-]?token|"""
     r"""api[_-]?key|authorization|client[_-]?secret|private[_-]?key)"""
     r"""(\s*[:=]\s*)(?:Bearer\s+)?(?:"[^"]*"|'[^']*'|[^\s,;]+)"""
 )
