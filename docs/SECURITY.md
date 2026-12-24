@@ -32,6 +32,10 @@ This document defines the minimum security rules for the initial implementation.
 - Protected tools are denied when no approval gate is configured.
 - Each protected tool call receives a unique approval request; decisions are never cached or reused.
 - Validate the complete argument schema before presenting the approval request.
+- The desktop UI receives approval requests through a queued Qt signal; the worker waits
+  without accessing widgets directly.
+- Approval dialogs show the exact validated argument JSON, default to denial, and expire
+  after a bounded timeout; late decisions cannot revive an expired request.
 - Arbitrary shell access is disabled.
 
 ## Execution
