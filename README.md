@@ -6,13 +6,13 @@ Ai-agent is evolving from a conversational Python assistant into a project-aware
 
 ## Current status
 
-**Milestone:** M2 — Persistent sessions and Persian desktop interface (implementation in progress).
+**Milestone:** M3 — Read-only project workspace (implementation in progress).
 
-The M2 branch adds a provider-neutral conversation service, a Gemini adapter, bounded retries for transient provider failures, SQLite-backed conversation history, a Persian right-to-left PySide6 desktop interface, and an optional CLI. The target is for sessions and completed message pairs to survive application restarts.
+The completed M2 foundation provides a provider-neutral conversation service, a Gemini adapter, bounded retries for transient provider failures, SQLite-backed conversation history, a Persian right-to-left PySide6 desktop interface, and an optional CLI. Sessions and completed message pairs survive application restarts.
 
 The default model is `gemini-2.5-flash`. Override it locally with `GEMINI_MODEL` in `.env`. Gemini free-tier daily quota exhaustion is treated as a non-retryable error; temporary service, network, and rate-limit failures use bounded retries.
 
-No project-inspection tools, file-writing tools, shell execution, or autonomous tool calls are enabled yet.
+M3 is adding a bounded read-only project inspection layer: deterministic tree listing, UTF-8 file reads, and literal text search. The inspection service is not yet connected to model tool-calling or the desktop project-selection controls. File-writing tools, shell execution, and autonomous tool calls remain disabled.
 
 ## Interface
 
