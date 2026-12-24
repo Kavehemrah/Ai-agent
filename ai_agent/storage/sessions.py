@@ -1,7 +1,8 @@
-"""SQLite persistence for conversations and their messages."""
+"""SQLite persistence for conversations, messages, and tool activity."""
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import uuid
 from collections.abc import Iterator
@@ -11,9 +12,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ai_agent.core.models import Message
+from ai_agent.core.tool_models import ToolTrace
 
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 _DEFAULT_TITLE = "گفتگوی جدید"
+_MAX_STORED_RESULT_CHARS = 4000
+_MAX_STORED_ARGUMENTS_CHARS = 4000
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,6 +26,19 @@ class SessionRecord:
     title: str
     created_at: str
     updated_at: str
+
+
+@dataclass(frozen=True, slots=True)
+class ToolEventRecord:
+    id: int
+    session_id: str
+    call_id: str
+    tool_name: str
+    arguments_json: str
+    result_content: str
+    is_error: bool
+    elapsed_ms: int
+    created_at: str
 
 
 class SQLiteSessionRepository:
@@ -82,6 +99,25 @@ class SQLiteSessionRepository:
                     ON messages(session_id, sequence);
                 """
             )
+            if version < 2:
+                connection.executescript(
+                    """
+                    CREATE TABLE IF NOT EXISTS tool_events (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        session_id TEXT NOT NULL
+                            REFERENCES sessions(id) ON DELETE CASCADE,
+                        call_id TEXT NOT NULL,
+                        tool_name TEXT NOT NULL,
+                        arguments_json TEXT NOT NULL,
+                        result_content TEXT NOT NULL,
+                        is_error INTEGER NOT NULL CHECK (is_error IN (0, 1)),
+                        elapsed_ms INTEGER NOT NULL CHECK (elapsed_ms >= 0),
+                        created_at TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_tool_events_session
+                        ON tool_events(session_id, id);
+                    """
+                )
             connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
 
     @staticmethod
@@ -95,6 +131,20 @@ class SQLiteSessionRepository:
             title=row["title"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],
+        )
+
+    @staticmethod
+    def _tool_event_from_row(row: sqlite3.Row) -> ToolEventRecord:
+        return ToolEventRecord(
+            id=row["id"],
+            session_id=row["session_id"],
+            call_id=row["call_id"],
+            tool_name=row["tool_name"],
+            arguments_json=row["arguments_json"],
+            result_content=row["result_content"],
+            is_error=bool(row["is_error"]),
+            elapsed_ms=row["elapsed_ms"],
+            created_at=row["created_at"],
         )
 
     def create_session(self, title: str = _DEFAULT_TITLE) -> SessionRecord:
@@ -183,6 +233,50 @@ class SQLiteSessionRepository:
                 "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?",
                 (title, now, session_id),
             )
+
+    def append_tool_event(self, session_id: str, trace: ToolTrace) -> None:
+        """Persist bounded tool metadata and output; never persist provider internals."""
+        arguments = json.dumps(
+            trace.call.arguments, ensure_ascii=False, sort_keys=True, default=str
+        )
+        if len(arguments) > _MAX_STORED_ARGUMENTS_CHARS:
+            arguments = arguments[:_MAX_STORED_ARGUMENTS_CHARS] + "…"
+        result = trace.result.content[:_MAX_STORED_RESULT_CHARS]
+        if len(trace.result.content) > _MAX_STORED_RESULT_CHARS:
+            result += "… [truncated]"
+        with self._connection() as connection:
+            connection.execute(
+                """
+                INSERT INTO tool_events (
+                    session_id, call_id, tool_name, arguments_json,
+                    result_content, is_error, elapsed_ms, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    session_id,
+                    trace.call.id,
+                    trace.call.name,
+                    arguments,
+                    result,
+                    int(trace.result.is_error),
+                    max(0, trace.elapsed_ms),
+                    self._now(),
+                ),
+            )
+
+    def get_tool_events(self, session_id: str) -> tuple[ToolEventRecord, ...]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT id, session_id, call_id, tool_name, arguments_json,
+                       result_content, is_error, elapsed_ms, created_at
+                FROM tool_events
+                WHERE session_id = ?
+                ORDER BY id ASC
+                """,
+                (session_id,),
+            ).fetchall()
+        return tuple(self._tool_event_from_row(row) for row in rows)
 
     def delete_session(self, session_id: str) -> bool:
         with self._connection() as connection:
