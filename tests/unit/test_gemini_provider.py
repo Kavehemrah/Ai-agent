@@ -82,3 +82,62 @@ def test_retry_after_is_read_from_google_retry_info():
     error.details = [{"retryDelay": "12.5s"}]
 
     assert GeminiProvider._retry_after(error) == 12.5
+
+
+def test_generate_turn_parses_function_call():
+    function_call = SimpleNamespace(
+        id="call-1", name="read_project_file", args={"path": "app.py"}
+    )
+    response = SimpleNamespace(
+        candidates=[SimpleNamespace(content=SimpleNamespace(
+            parts=[SimpleNamespace(text=None, function_call=function_call)]
+        ))],
+        text=None,
+    )
+    provider = make_provider(response=response)
+
+    turn = provider.generate_turn(
+        [Message("user", "read app.py")],
+        system_instruction="system",
+        temperature=0.2,
+        tool_declarations=[{
+            "name": "read_project_file",
+            "description": "Read a project file",
+            "parameters": {"type": "object", "properties": {"path": {"type": "string"}}},
+        }],
+        tool_trace=(),
+    )
+
+    assert turn.text == ""
+    assert len(turn.tool_calls) == 1
+    assert turn.tool_calls[0].id == "call-1"
+    assert turn.tool_calls[0].arguments == {"path": "app.py"}
+
+
+def test_tool_trace_is_sent_back_as_function_response():
+    from ai_agent.core.tool_models import ToolCall, ToolResult, ToolTrace
+
+    captured = {}
+    provider = make_provider(response=SimpleNamespace(text="Done"))
+
+    def generate_content(**kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(text="Done")
+
+    provider.client.models.generate_content = generate_content
+    trace = ToolTrace(
+        ToolCall("call-1", "read_project_file", {"path": "app.py"}),
+        ToolResult("call-1", "read_project_file", "print('ok')"),
+    )
+
+    provider.generate_turn(
+        [Message("user", "inspect")],
+        system_instruction="system",
+        temperature=0.2,
+        tool_declarations=[],
+        tool_trace=[trace],
+    )
+
+    contents = captured["contents"]
+    assert contents[-2]["parts"][0]["function_call"]["name"] == "read_project_file"
+    assert contents[-1]["parts"][0]["function_response"]["response"]["content"] == "print('ok')"
