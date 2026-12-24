@@ -8,7 +8,7 @@ from google.genai import types
 
 from ai_agent.core.errors import ProviderError
 from ai_agent.core.models import Message
-from ai_agent.core.tool_models import ModelTurn, ToolCall, ToolTrace
+from ai_agent.core.tool_models import (\n    REQUIRE_TOOL_CALL_MARKER,\n    ModelTurn,\n    ToolCall,\n    ToolTrace,\n)
 
 
 class GeminiProvider:
@@ -152,14 +152,20 @@ class GeminiProvider:
             }
             for declaration in tool_declarations
         ]
+        require_tool_call = REQUIRE_TOOL_CALL_MARKER in system_instruction
+        clean_instruction = system_instruction.replace(
+            REQUIRE_TOOL_CALL_MARKER, ""
+        ).strip()
         config: dict[str, Any] = {
-            "system_instruction": system_instruction,
+            "system_instruction": clean_instruction,
             "temperature": temperature,
         }
         if declarations:
             config["tools"] = [{"function_declarations": declarations}]
             config["tool_config"] = {
-                "function_calling_config": {"mode": "AUTO"}
+                "function_calling_config": {
+                    "mode": "ANY" if require_tool_call else "AUTO"
+                }
             }
         try:
             response = self.client.models.generate_content(
