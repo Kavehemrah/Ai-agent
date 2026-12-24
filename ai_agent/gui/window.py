@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QHBoxLayout,
+    QDialog,
+    QDialogButtonBox,
     QLabel,
     QListWidget,
     QListWidgetItem,
@@ -501,25 +503,64 @@ class MainWindow(QMainWindow):
         self.activity_list.scrollToBottom()
 
     def _on_approval_requested(self, prompt: ApprovalPrompt) -> None:
-        """Show the exact validated operation details and fail closed by default."""
+        """Show complete operation details in a scrollable dialog; default to deny."""
         request = prompt.request
-        dialog = QMessageBox(self)
+        try:
+            arguments = json.loads(request.arguments_json)
+        except (TypeError, ValueError):
+            arguments = {}
+
+        dialog = QDialog(self)
         dialog.setWindowTitle("تأیید عملیات")
-        dialog.setIcon(QMessageBox.Icon.Question)
-        dialog.setText("ایجنت درخواست اجرای یک عملیات محافظت‌شده را دارد.")
-        dialog.setInformativeText(
-            f"ابزار: {request.tool_name}\nشناسه درخواست: {request.request_id}"
+        dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        dialog.resize(760, 620)
+        layout = QVBoxLayout(dialog)
+
+        if request.tool_name == "write_project_file":
+            action = "ایجاد" if isinstance(arguments, dict) else "تغییر"
+            path = arguments.get("path", "نامشخص") if isinstance(arguments, dict) else "نامشخص"
+            heading = QLabel(f"ایجنت درخواست {action} یا جایگزینی فایل زیر را دارد:")
+            detail = (
+                f"مسیر فایل: {path}\n\n"
+                "محتوای کامل پیشنهادی (قابل پیمایش):\n"
+                + str(arguments.get("content", ""))
+            )
+        else:
+            heading = QLabel(
+                f"ایجنت درخواست اجرای عملیات محافظت‌شده «{request.tool_name}» را دارد."
+            )
+            detail = (
+                "آرگومان‌های دقیق و اعتبارسنجی‌شده:\n"
+                + request.arguments_json
+            )
+
+        heading.setWordWrap(True)
+        layout.addWidget(heading)
+        metadata = QLabel(f"شناسه درخواست: {request.request_id}")
+        metadata.setObjectName("approvalRequestId")
+        layout.addWidget(metadata)
+
+        details = QTextEdit()
+        details.setObjectName("approvalDetails")
+        details.setReadOnly(True)
+        details.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+        details.setPlainText(detail)
+        layout.addWidget(details, 1)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Yes
+            | QDialogButtonBox.StandardButton.No
         )
-        dialog.setDetailedText(
-            "آرگومان‌های دقیق و اعتبارسنجی‌شده:\n"
-            + request.arguments_json
-        )
-        dialog.setStandardButtons(
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-        )
-        dialog.setDefaultButton(QMessageBox.StandardButton.No)
-        dialog.setEscapeButton(QMessageBox.StandardButton.No)
-        decision = dialog.exec() == QMessageBox.StandardButton.Yes
+        approve_button = buttons.button(QDialogButtonBox.StandardButton.Yes)
+        deny_button = buttons.button(QDialogButtonBox.StandardButton.No)
+        approve_button.setText("تأیید و اجرا")
+        deny_button.setText("رد درخواست")
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        deny_button.setDefault(True)
+        layout.addWidget(buttons)
+
+        decision = dialog.exec() == QDialog.DialogCode.Accepted
         prompt.resolve(decision)
 
     def _on_tool_activity(self, trace) -> None:
