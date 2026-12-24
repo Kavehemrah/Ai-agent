@@ -104,7 +104,9 @@ class MainWindow(QMainWindow):
         self.project_tree.setHeaderHidden(True)
         self.project_tree.setMinimumHeight(140)
         self.project_tree.setMaximumHeight(220)
-        self.project_tree.itemDoubleClicked.connect(self._on_project_item_double_clicked)
+        self.project_tree.itemDoubleClicked.connect(
+            self._on_project_item_double_clicked
+        )
         side_layout.addWidget(self.project_tree)
 
         self.new_chat_button = QPushButton("＋  گفتگوی جدید")
@@ -299,7 +301,9 @@ class MainWindow(QMainWindow):
         )
         self.input.insertPlainText(context)
         self.input.setFocus()
-        self.status_label.setText(f"محتوای {path} به پیام اضافه شد؛ برای ارسال تأیید کن")
+        self.status_label.setText(
+            f"محتوای {path} به پیام اضافه شد؛ برای ارسال تأیید کن"
+        )
 
     def _new_session(self) -> None:
         if self.worker is not None and self.worker.isRunning():
