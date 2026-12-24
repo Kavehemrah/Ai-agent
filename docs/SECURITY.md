@@ -59,3 +59,13 @@ This document defines the minimum security rules for the initial implementation.
 - A missing approval gate, denial, or timeout must leave the target unchanged.
 - Writes remain subject to workspace byte limits, sensitive/generated path exclusions, existing-parent requirements, and link/reparse-point and hard-link checks.
 - Atomic replacement reduces partial-write risk but does not provide protection against every possible concurrent local filesystem race.
+
+
+## Approval-gated project file edits
+
+The `edit_project_file` tool accepts a project-relative path, the exact original
+UTF-8 text snapshot, and the proposed replacement text. The GUI renders a unified
+diff before asking for approval. The operation is rejected if the current file
+content no longer matches the supplied original snapshot. The replacement uses
+the workspace's bounded atomic-write path and remains subject to the same path,
+file-type, symlink, hard-link, and size restrictions as ordinary file writes.
