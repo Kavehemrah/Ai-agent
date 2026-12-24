@@ -1,4 +1,4 @@
-"""Read-only tools backed by the bounded project workspace."""
+"""Bounded project tools with approval-gated file writes."""
 
 from ai_agent.project import ProjectWorkspace
 from ai_agent.security.approvals import ApprovalGate
@@ -41,6 +41,23 @@ def create_workspace_registry(
                 "required": ["query"],
             },
             handler=lambda query: _format_search(workspace, query),
+        ),
+        ToolDefinition(
+            name="write_project_file",
+            description=(
+                "Create or replace a UTF-8 text file in the selected project. "
+                "Requires explicit user approval for the exact path and content."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "content": {"type": "string"},
+                },
+                "required": ["path", "content"],
+            },
+            handler=workspace.write_file,
+            requires_approval=True,
         ),
     ]
     return ToolRegistry(
