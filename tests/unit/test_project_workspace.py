@@ -32,7 +32,7 @@ def test_read_file_returns_utf8_content_within_limits(tmp_path):
     assert workspace.read_file("README.md") == "سلام\nPyAgent"
 
 
-@pytest.mark.parametrize("path", ["../outside.txt", "/etc/passwd", "C:\\Windows\\win.ini"])
+@pytest.mark.parametrize(\n    "path",\n    ["../outside.txt", "..\\\\outside.txt", "/etc/passwd", "C:\\\\Windows\\\\win.ini", "\\\\\\\\server\\\\share\\\\file.txt"],\n)
 def test_read_file_rejects_paths_outside_workspace(tmp_path, path):
     workspace = ProjectWorkspace(tmp_path)
 
