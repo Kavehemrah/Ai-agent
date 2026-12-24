@@ -45,8 +45,10 @@ def create_workspace_registry(
         ToolDefinition(
             name="edit_project_file",
             description=(
-                "Replace a text file using an exact original snapshot and proposed content. "
-                "Requires explicit approval of the displayed unified diff."
+                "Immediately call this tool when the user requests editing an existing project file. "
+                "Do not ask for a separate chat confirmation; the GUI displays the "
+                "unified diff and requests explicit approval before applying the edit. "
+                "Use the exact original content returned by read_project_file."
             ),
             parameters={
                 "type": "object",
