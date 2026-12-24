@@ -158,6 +158,21 @@ class MainWindow(QMainWindow):
         )
         content_layout.addWidget(self.transcript, 1)
 
+        self.activity_panel = QFrame()
+        self.activity_panel.setObjectName("activityPanel")
+        activity_layout = QVBoxLayout(self.activity_panel)
+        activity_layout.setContentsMargins(10, 7, 10, 7)
+        activity_layout.setSpacing(5)
+        activity_heading = QLabel("فعالیت ابزارها")
+        activity_heading.setObjectName("sectionLabel")
+        activity_layout.addWidget(activity_heading)
+        self.activity_list = QListWidget()
+        self.activity_list.setObjectName("activityList")
+        self.activity_list.setMaximumHeight(105)
+        activity_layout.addWidget(self.activity_list)
+        self.activity_panel.setVisible(False)
+        content_layout.addWidget(self.activity_panel)
+
         composer = QFrame()
         composer.setObjectName("composer")
         composer_layout = QVBoxLayout(composer)
@@ -220,6 +235,11 @@ class MainWindow(QMainWindow):
                       border-radius: 8px; }
         #transcript { background: #111c25; border: 1px solid #263746;
                       border-radius: 10px; padding: 12px; }
+        #activityPanel { background: #14232c; border: 1px solid #2b4652;
+                         border-radius: 9px; }
+        #activityList { background: transparent; border: 0; color: #b9d5d0;
+                        font-size: 10px; }
+        #activityList::item { padding: 4px 6px; }
         #composer { background: #1b2a36; border: 1px solid #2b3d4c;
                     border-radius: 10px; }
         #messageInput { background: #111c25; border: 1px solid #304554;
@@ -427,10 +447,31 @@ class MainWindow(QMainWindow):
             else None
         )
         self.worker = ChatWorker(self.service, prompt)
+        self.activity_list.clear()
+        self.activity_panel.setVisible(False)
+        self.worker.tool_activity.connect(self._on_tool_activity)
         self.worker.succeeded.connect(self._on_response)
         self.worker.failed.connect(self._on_error)
         self.worker.finished.connect(self._on_worker_finished)
         self.worker.start()
+
+    def _on_tool_activity(self, trace) -> None:
+        call = trace.call
+        result = trace.result
+        state = "خطا" if result.is_error else "موفق"
+        arguments = ", ".join(
+            f"{key}={value!r}" for key, value in call.arguments.items()
+        )
+        item = QListWidgetItem(f"{state}  {call.name}({arguments})")
+        item.setToolTip(
+            f"ابزار: {call.name}\n"
+            f"ورودی‌ها: {arguments}\n"
+            f"نتیجه:\n{result.content[:4000]}"
+        )
+        self.activity_list.addItem(item)
+        self.activity_list.scrollToBottom()
+        self.activity_panel.setVisible(True)
+        self.status_label.setText(f"اجرای ابزار: {call.name} — {state}")
 
     def _on_response(self, answer: str) -> None:
         if self.service is not None:
