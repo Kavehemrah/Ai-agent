@@ -66,6 +66,19 @@ class SearchResult:
     truncated: bool
 
 
+@dataclass(frozen=True, slots=True)
+class ProjectMetadata:
+    root_name: str
+    languages: tuple[str, ...]
+    manifests: tuple[str, ...]
+    test_configs: tuple[str, ...]
+    test_paths: tuple[str, ...]
+    entry_points: tuple[str, ...]
+    file_count: int
+    python_file_count: int
+    truncated: bool
+
+
 class ProjectWorkspace:
     """A project root with strict path confinement and bounded file operations."""
 
@@ -253,6 +266,68 @@ class ProjectWorkspace:
     def read_file(self, path: str | Path) -> str:
         """Read one bounded UTF-8 text file inside the selected project."""
         return self._read_file_content(path)
+
+    def metadata(self) -> ProjectMetadata:
+        """Return bounded, filename-based project metadata without executing code."""
+        entries = self.tree()
+        files = [entry.path for entry in entries if entry.kind == "file"]
+        directories = [entry.path for entry in entries if entry.kind == "directory"]
+        languages_by_suffix = {
+            ".py": "Python", ".js": "JavaScript", ".jsx": "JavaScript",
+            ".ts": "TypeScript", ".tsx": "TypeScript", ".java": "Java",
+            ".go": "Go", ".rs": "Rust", ".cs": "C#", ".c": "C",
+            ".h": "C/C++", ".cpp": "C++", ".cc": "C++", ".hpp": "C++",
+            ".php": "PHP", ".rb": "Ruby", ".swift": "Swift", ".kt": "Kotlin",
+        }
+        languages = {
+            languages_by_suffix[Path(path).suffix.casefold()]
+            for path in files
+            if Path(path).suffix.casefold() in languages_by_suffix
+        }
+        manifest_names = {
+            "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt",
+            "pipfile", "pipfile.lock", "poetry.lock", "uv.lock", "package.json",
+            "package-lock.json", "cargo.toml", "go.mod", "pom.xml",
+            "build.gradle", "build.gradle.kts",
+        }
+        manifests = [
+            path for path in files
+            if Path(path).name.casefold() in manifest_names
+            or (
+                Path(path).name.casefold().startswith("requirements-")
+                and Path(path).suffix.casefold() == ".txt"
+            )
+        ]
+        test_config_names = {"pytest.ini", "tox.ini", "noxfile.py", ".coveragerc"}
+        test_configs = [
+            path for path in files if Path(path).name.casefold() in test_config_names
+        ]
+        test_paths = [
+            path for path in (*files, *directories)
+            if Path(path).name.casefold() in {"test", "tests"}
+            or (
+                path in files
+                and (
+                    Path(path).name.casefold().startswith("test_")
+                    or Path(path).name.casefold().endswith("_test.py")
+                )
+            )
+        ]
+        entry_names = {"main.py", "app.py", "run.py", "manage.py", "__main__.py"}
+        entry_points = [
+            path for path in files if Path(path).name.casefold() in entry_names
+        ]
+        return ProjectMetadata(
+            root_name=self.root.name,
+            languages=tuple(sorted(languages)),
+            manifests=tuple(sorted(manifests, key=str.casefold)),
+            test_configs=tuple(sorted(test_configs, key=str.casefold)),
+            test_paths=tuple(sorted(test_paths, key=str.casefold)),
+            entry_points=tuple(sorted(entry_points, key=str.casefold)),
+            file_count=len(files),
+            python_file_count=sum(Path(path).suffix.casefold() == ".py" for path in files),
+            truncated=len(files) >= self.limits.max_files,
+        )
 
     def _read_file_content(self, path: str | Path) -> str:
         resolved = self._resolve_file(path)
