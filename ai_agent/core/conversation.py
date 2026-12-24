@@ -1,12 +1,14 @@
-"""Provider-neutral conversational service with optional persistence."""
+"""Provider-neutral conversational service with optional tool execution."""
 
 from collections.abc import Callable, Sequence
 from threading import Event
 
-from ai_agent.core.errors import ConversationCancelled
+from ai_agent.core.errors import AgentError, ConversationCancelled
 from ai_agent.core.models import Message
 from ai_agent.core.retry import RetryPolicy
+from ai_agent.core.tool_models import ToolTrace
 from ai_agent.providers.base import ModelProvider
+from ai_agent.tools.registry import ToolRegistry
 
 
 class ConversationService:
@@ -21,9 +23,14 @@ class ConversationService:
         cancellation_event: Event | None = None,
         initial_history: Sequence[Message] = (),
         persist_turn: Callable[[Message, Message], None] | None = None,
+        tool_registry: ToolRegistry | None = None,
+        max_tool_rounds: int = 5,
+        max_tool_calls: int = 12,
     ) -> None:
         if max_history_messages < 2:
             raise ValueError("max_history_messages must be at least 2.")
+        if max_tool_rounds <= 0 or max_tool_calls <= 0:
+            raise ValueError("Tool budgets must be positive.")
         self.provider = provider
         self.system_instruction = system_instruction
         self.temperature = temperature
@@ -31,6 +38,9 @@ class ConversationService:
         self.retry_policy = retry_policy or RetryPolicy()
         self.cancellation_event = cancellation_event or Event()
         self.persist_turn = persist_turn
+        self.tool_registry = tool_registry
+        self.max_tool_rounds = max_tool_rounds
+        self.max_tool_calls = max_tool_calls
         self._history = list(initial_history)[-self.max_history_messages :]
         if len(self._history) % 2:
             raise ValueError("Initial history must contain complete user/assistant turns.")
@@ -43,18 +53,71 @@ class ConversationService:
     def history(self) -> tuple[Message, ...]:
         return tuple(self._history)
 
-    def ask(self, question: str) -> str:
+    def set_tool_registry(self, registry: ToolRegistry | None) -> None:
+        """Set the tools available to the next request (for the selected project)."""
+        self.tool_registry = registry
+
+    def _check_cancelled(self) -> None:
         if self.cancellation_event.is_set():
             raise ConversationCancelled("Conversation was cancelled.")
+
+    def _ask_with_tools(self, request_messages: list[Message]) -> str:
+        registry = self.tool_registry
+        if registry is None:
+            raise AgentError("Tool registry is not configured.")
+        generate_turn = getattr(self.provider, "generate_turn", None)
+        if not callable(generate_turn):
+            raise AgentError("The configured model provider does not support tools.")
+
+        trace: list[ToolTrace] = []
+        total_calls = 0
+        system_instruction = (
+            self.system_instruction
+            + "\n\nدر این گفتگو ابزارهای فقط‌خواندنی برای پروژه انتخاب‌شده در "
+            "اختیار توست. برای بررسی پروژه از ابزارها استفاده کن؛ مسیرها باید "
+            "نسبی به ریشه پروژه باشند. هیچ تغییری در فایل‌ها ایجاد نکن و هرگز "
+            "ادعا نکن فایلی را خوانده‌ای مگر ابزار خواندن واقعاً موفق شده باشد."
+        )
+        for _round in range(self.max_tool_rounds):
+            self._check_cancelled()
+            turn = self.retry_policy.run(
+                lambda: generate_turn(
+                    request_messages,
+                    system_instruction=system_instruction,
+                    temperature=self.temperature,
+                    tool_declarations=registry.provider_declarations(),
+                    tool_trace=tuple(trace),
+                )
+            )
+            if not turn.tool_calls:
+                if not turn.text.strip():
+                    raise AgentError("مدل پاسخ متنی یا فراخوانی ابزار برنگرداند.")
+                return turn.text
+
+            for call in turn.tool_calls:
+                self._check_cancelled()
+                total_calls += 1
+                if total_calls > self.max_tool_calls:
+                    raise AgentError("حداکثر تعداد فراخوانی ابزار در این پیام تمام شد.")
+                result = registry.execute(call)
+                trace.append(ToolTrace(call, result))
+
+        raise AgentError("حداکثر تعداد مراحل استفاده از ابزار تمام شد.")
+
+    def ask(self, question: str) -> str:
+        self._check_cancelled()
         user_message = Message(role="user", content=question)
         request_messages = [*self._history, user_message]
-        answer = self.retry_policy.run(
-            lambda: self.provider.generate(
-                request_messages,
-                system_instruction=self.system_instruction,
-                temperature=self.temperature,
+        if self.tool_registry is None:
+            answer = self.retry_policy.run(
+                lambda: self.provider.generate(
+                    request_messages,
+                    system_instruction=self.system_instruction,
+                    temperature=self.temperature,
+                )
             )
-        )
+        else:
+            answer = self._ask_with_tools(request_messages)
         if not answer or not answer.strip():
             raise ValueError("Provider returned an empty response.")
         assistant_message = Message(role="assistant", content=answer)
