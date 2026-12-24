@@ -28,7 +28,7 @@ _SECRET_KEY_PATTERN = re.compile(
 _SECRET_ASSIGNMENT_PATTERN = re.compile(
     r"""(?i)\b(password|passwd|secret|token|access[_-]?token|refresh[_-]?token|"""
     r"""api[_-]?key|authorization|client[_-]?secret|private[_-]?key)"""
-    r"""(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)"""
+    r"""(\s*[:=]\s*)(?:Bearer\s+)?(?:"[^"]*"|'[^']*'|[^\s,;]+)"""
 )
 _BEARER_PATTERN = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
 _URL_SECRET_PATTERN = re.compile(
