@@ -43,6 +43,24 @@ def create_workspace_registry(
             handler=lambda query: _format_search(workspace, query),
         ),
         ToolDefinition(
+            name="edit_project_file",
+            description=(
+                "Replace a text file using an exact original snapshot and proposed content. "
+                "Requires explicit approval of the displayed unified diff."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "original_content": {"type": "string"},
+                    "content": {"type": "string"},
+                },
+                "required": ["path", "original_content", "content"],
+            },
+            handler=workspace.edit_file,
+            requires_approval=True,
+        ),
+        ToolDefinition(
             name="write_project_file",
             description=(
                 "Create or replace a UTF-8 text file in the selected project. "
