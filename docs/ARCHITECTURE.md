@@ -28,7 +28,7 @@ The agent may reason and plan autonomously. It must not silently perform state-c
 | Access paths outside project root | Denied by default |
 | Read secrets such as environment files | Denied by default |
 
-Approval must be bound to a specific action and its parameters. Approval for one operation must not authorize later or materially different operations. Denials must be returned to the model as structured tool results.
+Approval must be bound to a specific action and its parameters. The approval request contains a unique request ID, exact tool name, and canonical JSON of the schema-validated arguments. Approval for one operation must not authorize later or materially different operations; no approval is cached or reused. Protected tools fail closed when no approval handler is configured. Denials must be returned to the model as structured tool results.
 
 ## 3. High-level architecture
 
