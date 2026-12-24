@@ -274,8 +274,8 @@ def test_gui_file_edit_shows_unified_diff_and_requires_approval(
 ):
     app = QApplication.instance() or QApplication([])
     target = tmp_path / "module.py"
-    original = "def value():\\n    return 1\\n"
-    proposed = "def value():\\n    return 2\\n"
+    original = "def value():\n    return 1\n"
+    proposed = "def value():\n    return 2\n"
     target.write_text(original, encoding="utf-8")
     provider = _FakeEditProvider("module.py", original, proposed)
     repository = SQLiteSessionRepository(
