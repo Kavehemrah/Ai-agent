@@ -307,7 +307,7 @@ class ProjectWorkspace:
             if Path(path).name.casefold() in {"test", "tests"}
             or (
                 path in files
-                and Path(path).name.casefold().startswith(("test_", "test"))
+                and Path(path).name.casefold().startswith("test_")
                 and Path(path).suffix.casefold() == ".py"
             )
             or (
