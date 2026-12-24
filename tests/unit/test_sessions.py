@@ -204,7 +204,7 @@ def test_tool_event_redacts_secret_assignments_and_url_query_tokens(tmp_path):
         ToolResult(
             "call-output-secret",
             "read_project_file",
-            "password='hidden' https://example.test/?access_token=hidden-token",
+            "password='hidden' https://example.test/?access_token=hidden-token GEMINI_API_KEY=AIza-hidden-value AWS_SECRET_ACCESS_KEY=aws-hidden-value",
         ),
     )
 
@@ -213,4 +213,6 @@ def test_tool_event_redacts_secret_assignments_and_url_query_tokens(tmp_path):
 
     assert "hidden" not in event.result_content
     assert "hidden-token" not in event.result_content
+    assert "AIza-hidden-value" not in event.result_content
+    assert "aws-hidden-value" not in event.result_content
     assert "[REDACTED]" in event.result_content
