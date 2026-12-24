@@ -115,7 +115,7 @@ def _format_metadata(workspace: ProjectWorkspace) -> str:
         f"نقاط ورود احتمالی: {', '.join(metadata.entry_points) or 'یافت نشد'}",
         f"نتیجه محدود شده: {'بله' if metadata.truncated else 'خیر'}",
     ]
-    return "\\n".join(sections)
+    return "\n".join(sections)
 
 
 def _format_snapshot(workspace: ProjectWorkspace, path: str) -> str:
