@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 @dataclass(frozen=True, slots=True)
 class Settings:
     gemini_api_key: str
-    model_name: str = "gemini-3.8-flash"
+    model_name: str = "gemini-2.5-flash"
 
 
 def get_settings() -> Settings:
@@ -17,4 +17,7 @@ def get_settings() -> Settings:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY not found. Add it to your local .env file.")
-    return Settings(gemini_api_key=api_key)
+    model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    if not model_name:
+        raise RuntimeError("GEMINI_MODEL cannot be empty.")
+    return Settings(gemini_api_key=api_key, model_name=model_name)
