@@ -117,7 +117,7 @@ class SQLiteSessionRepository:
                 """
                 SELECT id, title, created_at, updated_at
                 FROM sessions
-                ORDER BY updated_at DESC, created_at DESC
+                ORDER BY updated_at DESC, created_at DESC, rowid DESC
                 """
             ).fetchall()
         return tuple(self._session_from_row(row) for row in rows)
