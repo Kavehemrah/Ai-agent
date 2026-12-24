@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QDialogButtonBox,
+    QLabel,
     QTextEdit,
 )
 
@@ -93,7 +94,10 @@ def test_gui_approval_bridge_allows_and_denies_safe_tool(
             details = dialog.findChild(QTextEdit, "approvalDetails")
             assert details is not None
             displayed = details.toPlainText()
-            assert "safe_approval_probe" in displayed
+            heading_text = " ".join(
+                label.text() for label in dialog.findChildren(QLabel)
+            )
+            assert "safe_approval_probe" in heading_text
             assert "This operation changes nothing." in displayed
             buttons = dialog.findChild(QDialogButtonBox)
             assert buttons is not None
