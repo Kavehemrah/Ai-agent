@@ -116,7 +116,7 @@ class ProjectWorkspace:
         windows_path = PureWindowsPath(text)
         if windows_path.is_absolute() or windows_path.drive:
             raise ProjectWorkspaceError("Absolute paths are not allowed.")
-        normalized = text.replace("\\\\", "/")
+        normalized = text.replace("\\", "/")
         relative = Path(normalized)
         if any(part in ("..", "") for part in relative.parts):
             raise ProjectWorkspaceError("Path traversal is not allowed.")
