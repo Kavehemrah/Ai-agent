@@ -67,3 +67,48 @@ def test_deleting_session_cascades_to_messages(tmp_path):
     assert repository.delete_session(session.id) is True
     assert repository.get_messages(session.id) == ()
     assert repository.delete_session(session.id) is False
+
+
+def test_tool_events_survive_restart_and_are_deleted_with_session(tmp_path):
+    from ai_agent.core.tool_models import ToolCall, ToolResult, ToolTrace
+
+    database = tmp_path / "sessions.sqlite3"
+    repository = SQLiteSessionRepository(database)
+    session = repository.create_session()
+    trace = ToolTrace(
+        ToolCall("call-1", "search_project_text", {"query": "needle"}),
+        ToolResult("call-1", "search_project_text", "found in app.py", False),
+        elapsed_ms=17,
+    )
+
+    repository.append_tool_event(session.id, trace)
+
+    reopened = SQLiteSessionRepository(database)
+    events = reopened.get_tool_events(session.id)
+    assert len(events) == 1
+    assert events[0].call_id == "call-1"
+    assert events[0].tool_name == "search_project_text"
+    assert events[0].arguments_json == '{"query": "needle"}'
+    assert events[0].result_content == "found in app.py"
+    assert events[0].is_error is False
+    assert events[0].elapsed_ms == 17
+
+    assert reopened.delete_session(session.id) is True
+    assert reopened.get_tool_events(session.id) == ()
+
+
+def test_tool_event_output_is_bounded(tmp_path):
+    from ai_agent.core.tool_models import ToolCall, ToolResult, ToolTrace
+
+    repository = SQLiteSessionRepository(tmp_path / "sessions.sqlite3")
+    session = repository.create_session()
+    trace = ToolTrace(
+        ToolCall("call-large", "read_project_file", {"path": "large.py"}),
+        ToolResult("call-large", "read_project_file", "x" * 5000),
+    )
+
+    repository.append_tool_event(session.id, trace)
+
+    event = repository.get_tool_events(session.id)[0]
+    assert len(event.result_content) < 4100
+    assert event.result_content.endswith("… [truncated]")
