@@ -64,16 +64,25 @@ class ToolRegistry:
             output = definition.handler(**arguments)
             if not isinstance(output, str):
                 raise TypeError("Tool handler must return text.")
-            if len(output) > self.max_result_chars:
-                output = output[: self.max_result_chars] + "\n[نتیجه کوتاه شد]"
+            output = self._bound_text(output)
             return ToolResult(call.id, call.name, output)
         except Exception as error:
             return ToolResult(
                 call.id,
                 call.name,
-                f"Tool execution failed: {type(error).__name__}: {error}",
+                self._bound_text(
+                    f"Tool execution failed: {type(error).__name__}: {error}"
+                ),
                 True,
             )
+
+    def _bound_text(self, content: str) -> str:
+        marker = "\n[نتیجه کوتاه شد]"
+        if len(content) <= self.max_result_chars:
+            return content
+        if self.max_result_chars <= len(marker):
+            return content[: self.max_result_chars]
+        return content[: self.max_result_chars - len(marker)] + marker
 
     @staticmethod
     def _validate_arguments(
