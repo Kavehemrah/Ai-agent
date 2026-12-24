@@ -307,10 +307,12 @@ class ProjectWorkspace:
             if Path(path).name.casefold() in {"test", "tests"}
             or (
                 path in files
-                and (
-                    Path(path).name.casefold().startswith("test_")
-                    or Path(path).name.casefold().endswith("_test.py")
-                )
+                and Path(path).name.casefold().startswith(("test_", "test"))
+                and Path(path).suffix.casefold() == ".py"
+            )
+            or (
+                path in files
+                and Path(path).name.casefold().endswith("_test.py")
             )
         ]
         entry_names = {"main.py", "app.py", "run.py", "manage.py", "__main__.py"}
