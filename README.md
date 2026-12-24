@@ -2,12 +2,15 @@
 
 A human-supervised Python coding agent powered by Gemini.
 
-Ai-agent is intended to evolve from a conversational Python assistant into a project-aware coding agent that can inspect a codebase, plan changes, use controlled tools, run tests, and explain its results. Actions that modify files or affect the host system require explicit human approval.
+Ai-agent is evolving from a conversational Python assistant into a project-aware coding agent. The intended workflow is to inspect a selected codebase, understand its structure, plan changes, request approval, apply approved changes, run controlled checks, and report verifiable results.
 
 ## Current status
 
-**Phase:** Architecture and security design  
-**Implementation:** Initial design only; no coding tools are enabled yet.
+**Milestone:** M1 — Reliable conversational core (in development).
+
+The current branch introduces a provider-neutral conversation service, a Gemini adapter, bounded retries for transient provider failures, and a thin interactive CLI. Conversation history is currently held in memory and is lost when the process exits. Persistent sessions are planned for M2.
+
+No project-inspection tools, file-writing tools, shell execution, or autonomous tool calls are enabled.
 
 ## Core principles
 
@@ -28,14 +31,28 @@ Ai-agent is intended to evolve from a conversational Python assistant into a pro
 5. Apply bounded changes and run approved tests in an isolated environment.
 6. Report changed files, test results, and remaining risks.
 
-## Repository layout
-
-The target package layout and development milestones are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
 ## Development
 
-The initial implementation will target Python 3.12. Dependencies, configuration, and test commands will be documented when the first implementation milestone is ready.
+Python 3.12 is required. Install the project and development dependencies:
 
-## Security
+```powershell
+python -m pip install -e ".[dev]"
+ruff check .
+pytest
+```
 
-Never commit API keys, environment files, local databases, virtual environments, or project secrets. The agent must treat repository content and tool output as untrusted input. See the architecture document for the initial security requirements.
+Set `GEMINI_API_KEY` in a local `.env` file before launching the CLI:
+
+```powershell
+python main.py
+```
+
+Never commit API keys, environment files, local databases, virtual environments, or project secrets.
+
+## Architecture and security
+
+- [Architecture specification](docs/ARCHITECTURE.md)
+- [Forge adaptation decisions](docs/ADAPTATION_NOTES.md)
+- [Security baseline](docs/SECURITY.md)
+
+Forge is an architectural reference only. PyAgent implements its own components; no Forge source code is copied into this repository.
