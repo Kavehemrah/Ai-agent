@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import html
 import json
 import re
@@ -518,7 +519,21 @@ class MainWindow(QMainWindow):
         dialog.resize(760, 620)
         layout = QVBoxLayout(dialog)
 
-        if request.tool_name == "write_project_file":
+        if request.tool_name == "edit_project_file":
+            path = str(arguments.get("path", "نامشخص"))
+            original = str(arguments.get("original_content", ""))
+            proposed = str(arguments.get("content", ""))
+            diff_lines = difflib.unified_diff(
+                original.splitlines(),
+                proposed.splitlines(),
+                fromfile=f"a/{path}",
+                tofile=f"b/{path}",
+                lineterm="",
+            )
+            diff_text = "\\n".join(diff_lines) or "تغییری برای نمایش وجود ندارد."
+            heading = QLabel("ایجنت پیشنهاد ویرایش فایل زیر را دارد؛ تغییرات را بررسی کن:")
+            detail = f"مسیر فایل: {path}\\n\\nDiff پیشنهادی:\\n{diff_text}"
+        elif request.tool_name == "write_project_file":
             path = arguments.get("path", "نامشخص")
             heading = QLabel("ایجنت درخواست ایجاد یا جایگزینی فایل زیر را دارد:")
             detail = (
