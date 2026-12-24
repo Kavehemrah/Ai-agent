@@ -279,6 +279,8 @@ class ProjectWorkspace:
         relative = self._relative_path(path).as_posix()
         content = self._read_file_content(path)
         snapshot_id = secrets.token_urlsafe(24)
+        if len(self._snapshots) >= 32:
+            self._snapshots.pop(next(iter(self._snapshots)))
         self._snapshots[snapshot_id] = (relative, content)
         return content, snapshot_id
 
