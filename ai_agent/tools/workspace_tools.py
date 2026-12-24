@@ -57,7 +57,9 @@ def create_workspace_registry(
                 },
                 "required": ["path", "original_content", "content"],
             },
-            handler=workspace.edit_file,
+            handler=lambda path, original_content, content: workspace.edit_file(
+                path, original_content, content
+            ),
             requires_approval=True,
         ),
         ToolDefinition(
