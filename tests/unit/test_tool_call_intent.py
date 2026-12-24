@@ -46,7 +46,21 @@ def make_registry():
                 "required": ["path"],
             },
             lambda path: f"contents of {path}",
-        )
+        ),
+        ToolDefinition(
+            "edit_project_file",
+            "Edit a file",
+            {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "original_content": {"type": "string"},
+                    "content": {"type": "string"},
+                },
+                "required": ["path", "original_content", "content"],
+            },
+            lambda path, original_content, content: "updated",
+        ),
     ])
 
 
@@ -94,7 +108,16 @@ def test_required_tool_request_fails_closed_when_model_returns_only_text():
 def test_required_tool_request_executes_tool_before_final_answer():
     provider = FakeToolProvider([
         ModelTurn(tool_calls=(ToolCall("read-1", "read", {"path": "a.py"}),)),
-        ModelTurn(text="فایل خوانده شد."),
+        ModelTurn(tool_calls=(ToolCall(
+            "edit-1",
+            "edit_project_file",
+            {
+                "path": "a.py",
+                "original_content": "old",
+                "content": "new",
+            },
+        ),)),
+        ModelTurn(text="فایل با موفقیت ویرایش شد."),
     ])
     service = ConversationService(
         provider,
@@ -102,11 +125,10 @@ def test_required_tool_request_executes_tool_before_final_answer():
         tool_registry=make_registry(),
     )
 
-    assert service.ask("فایل را اصلاح کن") == "فایل خوانده شد."
-    assert all(
-        REQUIRE_TOOL_CALL_MARKER in instruction
-        for instruction in provider.system_instructions
-    )
+    assert service.ask("فایل را اصلاح کن") == "فایل با موفقیت ویرایش شد."
+    assert REQUIRE_TOOL_CALL_MARKER in provider.system_instructions[0]
+    assert REQUIRE_TOOL_CALL_MARKER in provider.system_instructions[1]
+    assert REQUIRE_TOOL_CALL_MARKER not in provider.system_instructions[2]
 
 
 def test_gemini_uses_any_mode_only_when_tool_call_is_required():
