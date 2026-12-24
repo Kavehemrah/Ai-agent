@@ -65,7 +65,7 @@ def test_daily_quota_exhaustion_is_not_retried():
 
 
 def test_network_timeout_is_transient():
-    error = type("ReadTimeout", (Exception,), {} )("read timed out")
+    error = type("ReadTimeout", (Exception,), {})("read timed out")
     provider = make_provider(error=error)
 
     with pytest.raises(ProviderError) as captured:
