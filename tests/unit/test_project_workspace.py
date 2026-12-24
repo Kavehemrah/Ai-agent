@@ -1,0 +1,109 @@
+from pathlib import Path
+
+import pytest
+
+from ai_agent.project.workspace import (
+    ProjectWorkspace,
+    ProjectWorkspaceError,
+    WorkspaceLimits,
+)
+
+
+def test_tree_lists_project_files_and_excludes_generated_and_secret_paths(tmp_path):
+    (tmp_path / "src").mkdir()
+    (tmp_path / ".venv").mkdir()
+    (tmp_path / "src" / "app.py").write_text("print('hello')", encoding="utf-8")
+    (tmp_path / ".env").write_text("TOKEN=do-not-read", encoding="utf-8")
+    (tmp_path / ".venv" / "hidden.py").write_text("ignored", encoding="utf-8")
+
+    entries = ProjectWorkspace(tmp_path).tree()
+    paths = {entry.path for entry in entries}
+
+    assert "src" in paths
+    assert "src/app.py" in paths
+    assert ".env" not in paths
+    assert ".venv/hidden.py" not in paths
+
+
+def test_read_file_returns_utf8_content_within_limits(tmp_path):
+    (tmp_path / "README.md").write_text("سلام\nPyAgent", encoding="utf-8")
+    workspace = ProjectWorkspace(tmp_path)
+
+    assert workspace.read_file("README.md") == "سلام\nPyAgent"
+
+
+@pytest.mark.parametrize("path", ["../outside.txt", "/etc/passwd", "C:\\Windows\\win.ini"])
+def test_read_file_rejects_paths_outside_workspace(tmp_path, path):
+    workspace = ProjectWorkspace(tmp_path)
+
+    with pytest.raises(ProjectWorkspaceError):
+        workspace.read_file(path)
+
+
+def test_read_file_rejects_secret_files_and_oversized_files(tmp_path):
+    (tmp_path / ".env.local").write_text("SECRET=value", encoding="utf-8")
+    (tmp_path / "large.txt").write_text("x" * 100, encoding="utf-8")
+    workspace = ProjectWorkspace(
+        tmp_path,
+        limits=WorkspaceLimits(max_file_bytes=128, max_read_bytes=32),
+    )
+
+    with pytest.raises(ProjectWorkspaceError, match="sensitive"):
+        workspace.read_file(".env.local")
+    with pytest.raises(ProjectWorkspaceError, match="too large"):
+        workspace.read_file("large.txt")
+
+
+def test_search_text_returns_bounded_literal_matches(tmp_path):
+    (tmp_path / "one.py").write_text("alpha\nNeedle here\nomega", encoding="utf-8")
+    (tmp_path / "two.py").write_text("needle again", encoding="utf-8")
+    workspace = ProjectWorkspace(tmp_path)
+
+    result = workspace.search_text("NEEDLE")
+
+    assert [(item.path, item.line_number) for item in result.matches] == [
+        ("one.py", 2),
+        ("two.py", 1),
+    ]
+    assert result.files_scanned == 2
+    assert result.truncated is False
+
+
+def test_search_enforces_file_and_result_budgets(tmp_path):
+    for index in range(4):
+        (tmp_path / f"{index}.txt").write_text("needle", encoding="utf-8")
+    workspace = ProjectWorkspace(
+        tmp_path,
+        limits=WorkspaceLimits(max_search_files=2, max_search_results=10),
+    )
+
+    result = workspace.search_text("needle")
+
+    assert len(result.matches) == 2
+    assert result.files_scanned == 2
+    assert result.truncated is True
+
+
+def test_symlink_is_not_followed_or_read(tmp_path):
+    outside = tmp_path.parent / f"{tmp_path.name}-outside.txt"
+    outside.write_text("outside", encoding="utf-8")
+    link = tmp_path / "escape.txt"
+    try:
+        link.symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is not available in this environment.")
+
+    workspace = ProjectWorkspace(tmp_path)
+    assert "escape.txt" not in {entry.path for entry in workspace.tree()}
+    with pytest.raises(ProjectWorkspaceError):
+        workspace.read_file("escape.txt")
+
+
+def test_workspace_requires_an_existing_directory(tmp_path):
+    with pytest.raises(ProjectWorkspaceError):
+        ProjectWorkspace(tmp_path / "missing")
+
+
+def test_workspace_rejects_non_positive_limits(tmp_path):
+    with pytest.raises(ValueError):
+        WorkspaceLimits(max_files=0)
