@@ -15,20 +15,28 @@ from ai_agent.tools.registry import ToolRegistry
 def _requires_tool_call(question: str) -> bool:
     """Recognize explicit file-operation commands that must invoke a tool."""
     normalized = " ".join(question.casefold().split())
+    if any(
+        phrase in normalized
+        for phrase in ("توضیح بده چطور", "توضیح بده چگونه", "شرح بده چطور", "شرح بده چگونه")
+    ):
+        return False
+
     commands = (
         "تغییرات را اعمال کن",
         "تغییرات رو اعمال کن",
         "تغییر را اعمال کن",
         "تغییر رو اعمال کن",
-        "اعمال کن",
         "ویرایش کن",
         "ویرایشش کن",
         "فایل را تغییر بده",
         "فایل رو تغییر بده",
         "فایل را اصلاح کن",
         "فایل رو اصلاح کن",
+        "فایل را ذخیره کن",
+        "فایل رو ذخیره کن",
+        "فایل جدید ایجاد کن",
+        "فایل را ایجاد کن",
         "ذخیره کن",
-        "ایجاد کن",
         "apply the changes",
         "apply changes",
         "edit the file",
