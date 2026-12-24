@@ -49,3 +49,13 @@ This document defines the minimum security rules for the initial implementation.
 - Distinguish verified results from model-generated claims.
 - Report which tools ran, which files changed, and which checks actually passed.
 - Never claim that a test or command succeeded unless its result was observed.
+
+
+## Approval-gated project file writes
+
+- The `write_project_file` tool is available only for an explicitly selected project.
+- Every create or replacement requires a fresh approval for the exact validated relative path and complete proposed UTF-8 content.
+- The approval dialog must expose the full argument payload; approval is not reusable for another call.
+- A missing approval gate, denial, or timeout must leave the target unchanged.
+- Writes remain subject to workspace byte limits, sensitive/generated path exclusions, existing-parent requirements, and link/reparse-point and hard-link checks.
+- Atomic replacement reduces partial-write risk but does not provide protection against every possible concurrent local filesystem race.
