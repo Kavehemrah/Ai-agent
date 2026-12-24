@@ -70,10 +70,14 @@ def test_gui_approval_bridge_allows_and_denies_safe_tool(
                 )
             ]
         )
+        def build_test_registry(*args, **kwargs):
+            registry.approval_gate = kwargs["approval_gate"]
+            return registry
+
         monkeypatch.setattr(
             window_module,
             "create_workspace_registry",
-            lambda *args, **kwargs: registry,
+            build_test_registry,
         )
 
         original_exec = QMessageBox.exec
