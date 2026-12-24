@@ -15,6 +15,11 @@ from ai_agent.tools.registry import ToolRegistry
 def _requires_tool_call(question: str) -> bool:
     """Recognize explicit file-operation commands that must invoke a tool."""
     normalized = " ".join(question.casefold().split())
+    instructional_prefixes = ("چطور ", "چگونه ", "به چه صورت ", "روش ")
+    if normalized.startswith(instructional_prefixes) and any(
+        ending in normalized for ending in (" کنم", " انجام بدم", " انجام دهم")
+    ):
+        return False
     if any(
         phrase in normalized
         for phrase in ("توضیح بده چطور", "توضیح بده چگونه", "شرح بده چطور", "شرح بده چگونه")
