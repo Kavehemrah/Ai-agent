@@ -140,4 +140,7 @@ def test_tool_trace_is_sent_back_as_function_response():
 
     contents = captured["contents"]
     assert contents[-2]["parts"][0]["function_call"]["name"] == "read_project_file"
-    assert contents[-1]["parts"][0]["function_response"]["response"]["content"] == "print('ok')"
+    assert (
+        contents[-1]["parts"][0]["function_response"]["response"]["content"]
+        == "print('ok')"
+    )
