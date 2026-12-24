@@ -29,6 +29,9 @@ This document defines the minimum security rules for the initial implementation.
   and common generated directories from project scans.
 - File writes, deletion, dependency installation, and command execution require explicit approval.
 - Approval applies only to the exact operation and arguments shown to the user.
+- Protected tools are denied when no approval gate is configured.
+- Each protected tool call receives a unique approval request; decisions are never cached or reused.
+- Validate the complete argument schema before presenting the approval request.
 - Arbitrary shell access is disabled.
 
 ## Execution
