@@ -237,7 +237,7 @@ def test_edit_file_applies_change_only_when_original_snapshot_matches(tmp_path):
 
 def test_edit_file_rejects_stale_snapshot_without_overwriting_user_change(tmp_path):
     target = tmp_path / "app.py"
-    target.write_text("print('user change')\n", encoding="utf-8")
+    target.write_text("print('original')\n", encoding="utf-8")
     workspace = ProjectWorkspace(tmp_path)
 
     _, snapshot_id = workspace.read_snapshot("app.py")
@@ -317,3 +317,20 @@ def test_edit_file_rejects_reused_or_unknown_snapshot(tmp_path):
 
     with pytest.raises(ProjectWorkspaceError, match="snapshot"):
         workspace.edit_file("app.py", snapshot_id, "third")
+
+
+
+def test_backup_failure_aborts_replacement(tmp_path, monkeypatch):
+    target = tmp_path / "app.py"
+    original = "keep this version"
+    target.write_text(original, encoding="utf-8")
+    workspace = ProjectWorkspace(tmp_path)
+
+    def fail_backup(*args, **kwargs):
+        raise ProjectWorkspaceError("backup unavailable")
+
+    monkeypatch.setattr(workspace, "_create_backup", fail_backup)
+    with pytest.raises(ProjectWorkspaceError, match="backup unavailable"):
+        workspace.write_file("app.py", "replacement")
+
+    assert target.read_text(encoding="utf-8") == original
