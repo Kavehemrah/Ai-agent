@@ -236,3 +236,99 @@ def test_gui_file_write_requires_visible_exact_approval(
     assert window.service is not None
     assert window.service.history[-1].content == "File write approval flow completed."
     window.close()
+
+
+
+class _FakeEditProvider:
+    def __init__(self, path: str, original: str, proposed: str) -> None:
+        self.turn = 0
+        self.path = path
+        self.original = original
+        self.proposed = proposed
+
+    def generate(self, *args: Any, **kwargs: Any) -> str:
+        raise AssertionError("The tool-capable provider method should be used.")
+
+    def generate_turn(self, *args: Any, **kwargs: Any) -> ModelTurn:
+        self.turn += 1
+        if self.turn == 1:
+            return ModelTurn(
+                tool_calls=(
+                    ToolCall(
+                        id="edit-file-approval-call",
+                        name="edit_project_file",
+                        arguments={
+                            "path": self.path,
+                            "original_content": self.original,
+                            "content": self.proposed,
+                        },
+                    ),
+                )
+            )
+        return ModelTurn(text="File edit approval flow completed.")
+
+
+@pytest.mark.parametrize("approved", [True, False])
+def test_gui_file_edit_shows_unified_diff_and_requires_approval(
+    tmp_path, monkeypatch, approved
+):
+    app = QApplication.instance() or QApplication([])
+    target = tmp_path / "module.py"
+    original = "def value():\\n    return 1\\n"
+    proposed = "def value():\\n    return 2\\n"
+    target.write_text(original, encoding="utf-8")
+    provider = _FakeEditProvider("module.py", original, proposed)
+    repository = SQLiteSessionRepository(
+        tmp_path / f"edit-session-{approved}.sqlite3"
+    )
+    window = MainWindow(
+        provider,
+        repository,
+        system_instruction="Test",
+        model_name="fake",
+    )
+    window.workspace = ProjectWorkspace(tmp_path)
+    window.input.setPlainText("Edit module.py.")
+    original_exec = QDialog.exec
+
+    def automated_dialog(dialog):
+        assert dialog.windowTitle() == "تأیید عملیات"
+        details = dialog.findChild(QTextEdit, "approvalDetails")
+        assert details is not None
+        displayed = details.toPlainText()
+        assert "مسیر فایل: module.py" in displayed
+        assert "--- a/module.py" in displayed
+        assert "+++ b/module.py" in displayed
+        assert "-    return 1" in displayed
+        assert "+    return 2" in displayed
+        buttons = dialog.findChild(QDialogButtonBox)
+        assert buttons is not None
+        assert buttons.button(QDialogButtonBox.StandardButton.No).isDefault()
+
+        def choose_button():
+            button = (
+                QDialogButtonBox.StandardButton.Yes
+                if approved
+                else QDialogButtonBox.StandardButton.No
+            )
+            buttons.button(button).click()
+
+        QTimer.singleShot(0, choose_button)
+        return original_exec(dialog)
+
+    monkeypatch.setattr(QDialog, "exec", automated_dialog)
+    window._send_message()
+
+    deadline = time.monotonic() + 10
+    while window.worker is not None and window.worker.isRunning():
+        app.processEvents()
+        if time.monotonic() > deadline:
+            raise TimeoutError("GUI file-edit approval flow did not finish.")
+        time.sleep(0.005)
+    app.processEvents()
+
+    expected = proposed if approved else original
+    assert target.read_text(encoding="utf-8") == expected
+    assert window.service is not None
+    assert window.service.history[-1].content == "File edit approval flow completed."
+    window.close()
