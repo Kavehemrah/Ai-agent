@@ -1,7 +1,6 @@
 from ai_agent.core.conversation import ConversationService
 from ai_agent.core.errors import ConversationCancelled, ProviderError
 from ai_agent.core.models import Message
-from ai_agent.core.retry import RetryPolicy
 
 
 class FakeProvider:
