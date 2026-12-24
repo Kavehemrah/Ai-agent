@@ -331,6 +331,12 @@ def test_gui_file_edit_shows_unified_diff_and_requires_approval(
 
     expected = proposed if approved else original
     assert target.read_text(encoding="utf-8") == expected
+    backups = list((tmp_path / ".pyagent-backups").glob("module.py.*.bak"))
+    if approved:
+        assert len(backups) == 1
+        assert backups[0].read_text(encoding="utf-8") == original
+    else:
+        assert backups == []
     assert window.service is not None
     assert window.service.history[-1].content == "File edit approval flow completed."
     window.close()
