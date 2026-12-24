@@ -11,7 +11,9 @@ from ai_agent.core.models import Message
 from ai_agent.core.tool_models import (
     REQUIRE_TOOL_CALL_MARKER,
     ModelTurn,
-    ToolCall,\n    ToolTrace,\n)
+    ToolCall,
+    ToolTrace,
+)
 
 
 class GeminiProvider:
