@@ -6,13 +6,13 @@ Ai-agent is evolving from a conversational Python assistant into a project-aware
 
 ## Current status
 
-**Milestone:** M3 — Read-only project workspace (implementation in progress).
+**Milestone:** M3 — Read-only project workspace and tool-calling loop (implementation in progress).
 
 The completed M2 foundation provides a provider-neutral conversation service, a Gemini adapter, bounded retries for transient provider failures, SQLite-backed conversation history, a Persian right-to-left PySide6 desktop interface, and an optional CLI. Sessions and completed message pairs survive application restarts.
 
 The default model is `gemini-2.5-flash`. Override it locally with `GEMINI_MODEL` in `.env`. Gemini free-tier daily quota exhaustion is treated as a non-retryable error; temporary service, network, and rate-limit failures use bounded retries.
 
-M3 is adding a bounded read-only project inspection layer: deterministic tree listing, UTF-8 file reads, and literal text search. The inspection service is not yet connected to model tool-calling or the desktop project-selection controls. File-writing tools, shell execution, and autonomous tool calls remain disabled.
+M3 now connects the bounded read-only project workspace to the desktop project selector and Gemini function calling. When a project is selected, the model can request three registered tools: list project files, read a project-relative UTF-8 file, and search literal text. The provider-neutral agent loop validates tool names and arguments, limits tool rounds and total calls, bounds returned text, checks cancellation between calls, and persists only the final completed user/assistant turn. Without a selected project, these tools are not exposed. File-writing tools, shell execution, and code execution remain disabled.
 
 ## Interface
 
@@ -27,7 +27,9 @@ M3 is adding a bounded read-only project inspection layer: deterministic tree li
 ## Core principles
 
 - Human approval for every state-changing or host-affecting action.
-- Read-only project inspection is separated from write and execution capabilities.
+- Read-only project tools are explicitly registered and available only for the selected workspace.
+- Tool names, argument types, result sizes, tool rounds, and total calls are bounded.
+- File-writing, deletion, shell, and code-execution tools are not implemented.
 - Project-root confinement for file operations.
 - No unrestricted shell access.
 - Sandboxed execution is a prerequisite for autonomous test-and-fix workflows.
