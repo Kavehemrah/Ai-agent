@@ -85,6 +85,7 @@ def test_workspace_registry_exposes_read_and_approval_gated_write_tools(tmp_path
         "list_project_files",
         "read_project_file",
         "search_project_text",
+        "edit_project_file",
         "write_project_file",
     }
     assert read_result.content == "print('hello')"
