@@ -4,6 +4,7 @@ import pytest
 
 from ai_agent.core.errors import ProviderError
 from ai_agent.core.models import Message
+from ai_agent.core.tool_models import ToolCall, ToolResult, ToolTrace
 from ai_agent.providers.gemini import GeminiProvider
 
 
@@ -64,7 +65,7 @@ def test_daily_quota_exhaustion_is_not_retried():
 
 
 def test_network_timeout_is_transient():
-    error = type("ReadTimeout", (Exception,), {})("read timed out")
+    error = type("ReadTimeout", (Exception,), {} )("read timed out")
     provider = make_provider(error=error)
 
     with pytest.raises(ProviderError) as captured:
@@ -84,14 +85,22 @@ def test_retry_after_is_read_from_google_retry_info():
     assert GeminiProvider._retry_after(error) == 12.5
 
 
-def test_generate_turn_parses_function_call():
+def test_generate_turn_preserves_original_content_and_thought_signature():
     function_call = SimpleNamespace(
         id="call-1", name="read_project_file", args={"path": "app.py"}
     )
+    original_content = SimpleNamespace(
+        role="model",
+        parts=[
+            SimpleNamespace(
+                text=None,
+                function_call=function_call,
+                thought_signature="opaque-signature-value",
+            )
+        ],
+    )
     response = SimpleNamespace(
-        candidates=[SimpleNamespace(content=SimpleNamespace(
-            parts=[SimpleNamespace(text=None, function_call=function_call)]
-        ))],
+        candidates=[SimpleNamespace(content=original_content)],
         text=None,
     )
     provider = make_provider(response=response)
@@ -103,7 +112,10 @@ def test_generate_turn_parses_function_call():
         tool_declarations=[{
             "name": "read_project_file",
             "description": "Read a project file",
-            "parameters": {"type": "object", "properties": {"path": {"type": "string"}}},
+            "parameters": {
+                "type": "object",
+                "properties": {"path": {"type": "string"}},
+            },
         }],
         tool_trace=(),
     )
@@ -112,11 +124,14 @@ def test_generate_turn_parses_function_call():
     assert len(turn.tool_calls) == 1
     assert turn.tool_calls[0].id == "call-1"
     assert turn.tool_calls[0].arguments == {"path": "app.py"}
+    assert turn.provider_state is original_content
+    assert (
+        turn.provider_state.parts[0].thought_signature
+        == "opaque-signature-value"
+    )
 
 
-def test_tool_trace_is_sent_back_as_function_response():
-    from ai_agent.core.tool_models import ToolCall, ToolResult, ToolTrace
-
+def test_tool_trace_reuses_original_model_content_and_returns_tool_result():
     captured = {}
     provider = make_provider(response=SimpleNamespace(text="Done"))
 
@@ -125,9 +140,23 @@ def test_tool_trace_is_sent_back_as_function_response():
         return SimpleNamespace(text="Done")
 
     provider.client.models.generate_content = generate_content
+    original_content = SimpleNamespace(
+        role="model",
+        parts=[
+            SimpleNamespace(
+                function_call=SimpleNamespace(
+                    id="call-1",
+                    name="read_project_file",
+                    args={"path": "app.py"},
+                ),
+                thought_signature="opaque-signature-value",
+            )
+        ],
+    )
     trace = ToolTrace(
         ToolCall("call-1", "read_project_file", {"path": "app.py"}),
         ToolResult("call-1", "read_project_file", "print('ok')"),
+        original_content,
     )
 
     provider.generate_turn(
@@ -139,7 +168,7 @@ def test_tool_trace_is_sent_back_as_function_response():
     )
 
     contents = captured["contents"]
-    assert contents[-2]["parts"][0]["function_call"]["name"] == "read_project_file"
+    assert contents[-2] is original_content
     assert (
         contents[-1]["parts"][0]["function_response"]["response"]["content"]
         == "print('ok')"
