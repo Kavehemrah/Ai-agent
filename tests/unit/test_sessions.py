@@ -156,3 +156,61 @@ def test_schema_v1_database_migrates_without_losing_messages(tmp_path):
     assert repository.get_tool_events(session_id) == ()
     with sqlite3.connect(database) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+
+
+
+def test_tool_event_redacts_sensitive_argument_keys_and_values(tmp_path):
+    import json
+
+    from ai_agent.core.tool_models import ToolCall, ToolResult, ToolTrace
+
+    repository = SQLiteSessionRepository(tmp_path / "sessions.sqlite3")
+    session = repository.create_session()
+    trace = ToolTrace(
+        ToolCall(
+            "call-secret",
+            "search_project_text",
+            {
+                "query": "safe query",
+                "api_key": "AIza-example-secret",
+                "nested": {"password": "do-not-store"},
+            },
+        ),
+        ToolResult(
+            "call-secret",
+            "search_project_text",
+            "authorization=Bearer abc123 and token=plain-secret",
+        ),
+    )
+
+    repository.append_tool_event(session.id, trace)
+    event = repository.get_tool_events(session.id)[0]
+    arguments = json.loads(event.arguments_json)
+
+    assert arguments["query"] == "safe query"
+    assert arguments["api_key"] == "[REDACTED]"
+    assert arguments["nested"]["password"] == "[REDACTED]"
+    assert "abc123" not in event.result_content
+    assert "plain-secret" not in event.result_content
+
+
+def test_tool_event_redacts_secret_assignments_and_url_query_tokens(tmp_path):
+    from ai_agent.core.tool_models import ToolCall, ToolResult, ToolTrace
+
+    repository = SQLiteSessionRepository(tmp_path / "sessions.sqlite3")
+    session = repository.create_session()
+    trace = ToolTrace(
+        ToolCall("call-output-secret", "read_project_file", {"path": "app.py"}),
+        ToolResult(
+            "call-output-secret",
+            "read_project_file",
+            "password='hidden' https://example.test/?access_token=hidden-token",
+        ),
+    )
+
+    repository.append_tool_event(session.id, trace)
+    event = repository.get_tool_events(session.id)[0]
+
+    assert "hidden" not in event.result_content
+    assert "hidden-token" not in event.result_content
+    assert "[REDACTED]" in event.result_content
