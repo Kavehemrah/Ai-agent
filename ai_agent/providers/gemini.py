@@ -72,38 +72,67 @@ class GeminiProvider:
     @staticmethod
     def _contents(
         messages: Sequence[Message], tool_trace: Sequence[ToolTrace]
-    ) -> list[dict[str, Any]]:
-        contents = [
+    ) -> list[Any]:
+        contents: list[Any] = [
             {
                 "role": "model" if message.role == "assistant" else "user",
                 "parts": [{"text": message.content}],
             }
             for message in messages
         ]
-        for trace in tool_trace:
-            contents.append({
-                "role": "model",
-                "parts": [{
-                    "function_call": {
-                        "id": trace.call.id,
-                        "name": trace.call.name,
-                        "args": trace.call.arguments,
-                    }
-                }],
-            })
-            contents.append({
-                "role": "user",
-                "parts": [{
+        index = 0
+        while index < len(tool_trace):
+            trace = tool_trace[index]
+            if trace.provider_state is None:
+                contents.append({
+                    "role": "model",
+                    "parts": [{
+                        "function_call": {
+                            "id": trace.call.id,
+                            "name": trace.call.name,
+                            "args": trace.call.arguments,
+                        }
+                    }],
+                })
+                contents.append({
+                    "role": "user",
+                    "parts": [{
+                        "function_response": {
+                            "id": trace.result.call_id,
+                            "name": trace.result.name,
+                            "response": {
+                                "content": trace.result.content,
+                                "is_error": trace.result.is_error,
+                            },
+                        }
+                    }],
+                })
+                index += 1
+                continue
+
+            provider_state = trace.provider_state
+            response_parts = []
+            while (
+                index < len(tool_trace)
+                and tool_trace[index].provider_state is provider_state
+            ):
+                result = tool_trace[index].result
+                response_parts.append({
                     "function_response": {
-                        "id": trace.result.call_id,
-                        "name": trace.result.name,
+                        "id": result.call_id,
+                        "name": result.name,
                         "response": {
-                            "content": trace.result.content,
-                            "is_error": trace.result.is_error,
+                            "content": result.content,
+                            "is_error": result.is_error,
                         },
                     }
-                }],
-            })
+                })
+                index += 1
+
+            # Preserve the exact model Content object, including thought_signature
+            # and the original ordering of all parts returned by Gemini.
+            contents.append(provider_state)
+            contents.append({"role": "user", "parts": response_parts})
         return contents
 
     def generate_turn(
@@ -148,6 +177,7 @@ class GeminiProvider:
 
         calls: list[ToolCall] = []
         text_parts: list[str] = []
+        provider_state: Any = None
         candidates = self._field(response, "candidates", []) or []
         for candidate in candidates:
             content = self._field(candidate, "content")
@@ -157,6 +187,7 @@ class GeminiProvider:
                     text_parts.append(text_value)
                 function_call = self._field(part, "function_call")
                 if function_call is not None:
+                    provider_state = content
                     name = self._field(function_call, "name", "")
                     arguments = self._field(function_call, "args", {}) or {}
                     call_id = self._field(function_call, "id") or f"call-{len(calls) + 1}"
@@ -168,7 +199,11 @@ class GeminiProvider:
             response_text = self._field(response, "text", "") or ""
         if not response_text.strip() and not calls:
             raise ProviderError("Gemini returned an empty response.")
-        return ModelTurn(text=response_text, tool_calls=tuple(calls))
+        return ModelTurn(
+            text=response_text,
+            tool_calls=tuple(calls),
+            provider_state=provider_state,
+        )
 
     def generate(
         self,
