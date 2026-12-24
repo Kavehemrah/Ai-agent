@@ -40,6 +40,10 @@ class ApprovalPrompt:
     def wait(self) -> bool:
         """Wait for the GUI decision and fail closed on timeout."""
         if not self._event.wait(self.timeout_seconds):
+            with self._lock:
+                if not self._event.is_set():
+                    self._approved = False
+                    self._event.set()
             return False
         with self._lock:
             return self._approved is True
